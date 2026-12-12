@@ -10,5 +10,9 @@
     <key name="window-maximized" type="b">
       <default>false</default>
     </key>
+    <key name="show-activity" type="b">
+      <default>false</default>
+      <summary>Show the Activity pane</summary>
+    </key>
   </schema>
 </schemalist>

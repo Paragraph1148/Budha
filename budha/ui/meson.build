@@ -1,6 +1,7 @@
 py.install_sources(
   files(
     '__init__.py',
+    'activity.py',
     'approval_card.py',
     'clarification_card.py',
     'composer.py',
@@ -15,6 +16,7 @@ py.install_sources(
 blueprints = custom_target(
   'blueprints',
   input: files(
+    'activity.blp',
     'approval-card.blp',
     'clarification-card.blp',
     'composer.blp',

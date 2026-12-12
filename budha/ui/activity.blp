@@ -1,0 +1,41 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $BudhaActivity: Adw.Bin {
+  styles [
+    "background",
+  ]
+
+  child: Gtk.Stack stack {
+    Gtk.StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage {
+        title: _("No Activity");
+        description: _("Reasoning and tool calls of the latest turn show here");
+
+        styles [
+          "compact",
+        ]
+      };
+    }
+
+    Gtk.StackPage {
+      name: "activity";
+
+      child: Gtk.ScrolledWindow {
+        hscrollbar-policy: never;
+
+        child: Gtk.ListBox list {
+          selection-mode: none;
+          margin-top: 6;
+          margin-bottom: 6;
+
+          styles [
+            "navigation-sidebar",
+          ]
+        };
+      };
+    }
+  };
+}

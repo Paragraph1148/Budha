@@ -129,6 +129,13 @@ template $BudhaWindow: Adw.ApplicationWindow {
               };
 
               [end]
+              Gtk.ToggleButton activity_button {
+                icon-name: "sidebar-show-right-symbolic";
+                tooltip-text: _("Activity");
+                active: bind activity_split.show-sidebar bidirectional;
+              }
+
+              [end]
               Gtk.MenuButton model_button {
                 always-show-arrow: true;
                 visible: false;
@@ -151,7 +158,14 @@ template $BudhaWindow: Adw.ApplicationWindow {
               stop => $on_stop();
             }
 
-            content: Gtk.Stack content_stack {
+            content: Adw.OverlaySplitView activity_split {
+              sidebar-position: end;
+              show-sidebar: false;
+              min-sidebar-width: 260;
+
+              sidebar: $BudhaActivity activity {};
+
+              content: Gtk.Stack content_stack {
               transition-type: crossfade;
 
               Gtk.StackPage {
@@ -180,6 +194,7 @@ template $BudhaWindow: Adw.ApplicationWindow {
 
                 child: $BudhaTranscript transcript {};
               }
+            };
             };
           };
         };

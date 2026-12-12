@@ -7,6 +7,7 @@ from budha.hermes.client import Status
 from budha.hermes.events import ModelChoice, Outcome, TurnFinished
 
 # Imported for their side effect: registering the template types window.ui uses.
+from budha.ui.activity import Activity  # noqa: F401
 from budha.ui.composer import Composer  # noqa: F401
 from budha.ui.conversation_list import ConversationList  # noqa: F401
 from budha.ui.transcript import Transcript  # noqa: F401
@@ -30,6 +31,8 @@ class Window(Adw.ApplicationWindow):
     content_stack = Gtk.Template.Child()
     composer = Gtk.Template.Child()
     model_button = Gtk.Template.Child()
+    activity_split = Gtk.Template.Child()
+    activity = Gtk.Template.Child()
     transcript = Gtk.Template.Child()
 
     def __init__(self, hermes, **kwargs):
@@ -43,6 +46,14 @@ class Window(Adw.ApplicationWindow):
         # mistaken for a release build.
         if self.get_application().profile == "development":
             self.add_css_class("devel")
+
+        self.settings = Gio.Settings(schema_id=self.get_application().get_application_id())
+        self.settings.bind(
+            "show-activity", self.activity_split, "show-sidebar", Gio.SettingsBindFlags.DEFAULT
+        )
+        self.settings.bind("window-width", self, "default-width", Gio.SettingsBindFlags.DEFAULT)
+        self.settings.bind("window-height", self, "default-height", Gio.SettingsBindFlags.DEFAULT)
+        self.settings.bind("window-maximized", self, "maximized", Gio.SettingsBindFlags.DEFAULT)
 
         self.transcript.set_turn_factory(
             lambda turn: TurnWidget(
@@ -193,6 +204,7 @@ class Window(Adw.ApplicationWindow):
         if conversation is not None:
             conversation.connect(self._conversation_changed)
             self.transcript.show(conversation)
+        self.activity.show(conversation)
         self.composer.set_running(conversation is not None and conversation.running)
         self._update_title()
 
