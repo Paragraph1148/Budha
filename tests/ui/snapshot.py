@@ -31,6 +31,7 @@ SCENES = (
         "approval",
         "clarification",
         "reconnecting",
+        "activity",
         "no-gateway",
         "needs-update",
         "narrow",
@@ -74,6 +75,7 @@ def run_scene(scene):
             "approval",
             "clarification",
             "reconnecting",
+            "activity",
         ):
             window.on_conversation_activated(None, "c1")
             yield 600
@@ -88,6 +90,11 @@ def run_scene(scene):
             else:
                 window.hermes.request("c1", fake_hermes.CLARIFICATION)
             yield 300
+        if scene == "activity":
+            window.activity_split.set_show_sidebar(True)
+            window.hermes.hold_turn = True
+            window.on_send(None, "Run the tests again")
+            yield 500
         if scene == "reconnecting":
             window.show_status(Status.RECONNECTING, None)
             yield 700
