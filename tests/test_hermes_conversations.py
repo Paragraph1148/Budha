@@ -601,3 +601,73 @@ def test_an_opened_conversation_knows_its_provider(harness):
 
     assert opened.model == "claude-opus-5-5"
     assert opened.provider == "anthropic"
+
+
+def reconnect(harness):
+    harness.transport.drop()
+    harness.scheduler.advance(1)
+    harness.transport.handshake()
+    harness.scheduler.run()
+
+
+def test_after_a_reconnect_open_conversations_catch_up(harness):
+    open_conversation(harness)
+
+    reconnect(harness)
+    request = harness.transport.last_request("session.resume")
+    harness.transport.reply(
+        "session.resume",
+        resume_result(
+            running=True, inflight={"user": "Keep going", "assistant": "More", "streaming": True}
+        ),
+    )
+    harness.scheduler.run()
+
+    assert request["params"]["session_id"] == STORED
+    (resynced,) = events(harness)
+    assert isinstance(resynced, ev.Resynced)
+    assert resynced.opened.turns[-1].reply == "More"
+
+
+def test_a_request_still_open_after_a_reconnect_can_be_answered(harness):
+    open_conversation(harness)
+
+    reconnect(harness)
+    harness.transport.reply(
+        "session.resume",
+        resume_result(
+            running=True,
+            open_requests=[
+                {
+                    "id": "srq-5",
+                    "method": "approval",
+                    "params": {
+                        "session_id": LIVE,
+                        "request_id": "a5",
+                        "command": "make",
+                        "kind": "command",
+                    },
+                }
+            ],
+        ),
+    )
+    harness.scheduler.run()
+
+    approval = events(harness)[0].opened.open_requests[0]
+    harness.hermes.answer_approval(approval, ev.ApprovalChoice.DENY)
+    assert harness.transport.sent[-1] == {
+        "jsonrpc": "2.0",
+        "id": "srq-5",
+        "result": {"choice": "deny"},
+    }
+
+
+def test_a_closed_conversation_is_not_resumed_and_its_events_are_ignored(harness):
+    open_conversation(harness)
+
+    harness.hermes.close_conversation(STORED)
+    harness.transport.event("message.delta", {"text": "late"}, session_id=LIVE)
+    reconnect(harness)
+
+    assert events(harness) == []
+    assert not [f for f in harness.transport.sent if f.get("method") == "session.resume"]

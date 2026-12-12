@@ -194,3 +194,10 @@ def _choose_model(self, conversation_id, model, done):
 
 FakeHermes.list_models = _list_models
 FakeHermes.choose_model = _choose_model
+
+
+def _close_conversation(self, conversation_id):
+    self.calls.append(("close_conversation", conversation_id))
+
+
+FakeHermes.close_conversation = _close_conversation
