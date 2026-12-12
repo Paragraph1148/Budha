@@ -1,0 +1,182 @@
+"""From gateway payloads to the glossary-level objects in events.py.
+
+Pure functions. Field names come from Hermes' OpenRPC contract
+(apps/shared/src/gateway-contract.openrpc.json at v1.0.2).
+"""
+
+from budha.hermes import events as ev
+
+_OUTCOMES = {
+    "complete": ev.Outcome.COMPLETE,
+    "interrupted": ev.Outcome.STOPPED,
+    "error": ev.Outcome.FAILED,
+}
+
+_CHOICES = {choice.value: choice for choice in ev.ApprovalChoice}
+
+
+def turns_from_messages(messages: list[dict], running: bool = False) -> list[ev.TurnRecord]:
+    """Group display rows into turns: each user row starts one."""
+    turns: list[ev.TurnRecord] = []
+    for row in messages:
+        if row.get("row_kind", "message") != "message":
+            continue  # compaction handoffs: not shown in 0.1
+        role = row.get("role")
+        if role == "user":
+            display_kind = row.get("display_kind")
+            if display_kind == "hidden":
+                continue
+            if display_kind:
+                metadata = row.get("display_metadata") or {}
+                text = metadata.get("display_text") or row.get("text") or ""
+                turns.append(
+                    ev.TurnRecord(message=text, automatic=True, outcome=ev.Outcome.COMPLETE)
+                )
+            else:
+                turns.append(
+                    ev.TurnRecord(message=row.get("text") or "", outcome=ev.Outcome.COMPLETE)
+                )
+        elif not turns:
+            continue  # rows before the first message belong to no turn
+        elif role == "assistant":
+            turn = turns[-1]
+            turn.reasoning = _join(turn.reasoning, row.get("reasoning"))
+            turn.reply = _join(turn.reply, row.get("text"))
+        elif role == "tool":
+            turns[-1].tool_calls.append(
+                ev.ToolCall(
+                    id=row.get("tool_call_id") or "",
+                    name=row.get("name") or "",
+                    summary=row.get("context") or "",
+                    finished=True,
+                )
+            )
+    if running and turns:
+        turns[-1].outcome = None
+    return turns
+
+
+def opened_from_resume(conversation_id: str, result: dict) -> ev.OpenedConversation:
+    running = bool(result.get("running"))
+    turns = turns_from_messages(result.get("messages") or [])
+    inflight = result.get("inflight")
+    if inflight:
+        turns.append(
+            ev.TurnRecord(
+                message=inflight.get("user") or "",
+                automatic=bool(inflight.get("display_kind")),
+                reply=inflight.get("assistant") or "",
+                outcome=None if running or inflight.get("streaming") else ev.Outcome.FAILED,
+                error=inflight.get("error"),
+            )
+        )
+    info = result.get("info") or {}
+    open_requests = []
+    for entry in result.get("open_requests") or []:
+        request = request_from_frame(entry["id"], entry["method"], entry.get("params") or {})
+        if request is not None:
+            open_requests.append(request)
+    return ev.OpenedConversation(
+        conversation_id=conversation_id,
+        title=info.get("title") or "",
+        model=info.get("model") or "",
+        turns=turns,
+        open_requests=open_requests,
+    )
+
+
+def request_from_frame(frame_id: str, method: str, params: dict):
+    """An Approval or Clarification for a gateway request, or None if Budha does not answer it."""
+    if method == "approval":
+        return approval_from_params(frame_id, params)
+    if method == "clarify":
+        return clarification_from_params(frame_id, params)
+    return None
+
+
+def approval_from_params(frame_id: str, params: dict) -> ev.Approval:
+    kind = ev.ApprovalKind(params.get("kind") or "command")
+    offered = [_CHOICES[c] for c in params.get("choices") or ["once", "deny"] if c in _CHOICES]
+    if params.get("allow_permanent") is False:
+        offered = [c for c in offered if c is not ev.ApprovalChoice.ALWAYS_ALLOW]
+    if params.get("allow_session") is False:
+        offered = [c for c in offered if c is not ev.ApprovalChoice.ALLOW_FOR_CONVERSATION]
+    if ev.ApprovalChoice.DENY not in offered:
+        offered.append(ev.ApprovalChoice.DENY)  # denying is always possible
+    return ev.Approval(
+        request_id=frame_id,
+        kind=kind,
+        description=params.get("description") or "",
+        command=params.get("command") or None,
+        folder=params.get("path"),
+        read_write=params.get("access") == "read_write",
+        host=params.get("host"),
+        choices=tuple(offered),
+    )
+
+
+def clarification_from_params(frame_id: str, params: dict) -> ev.Clarification:
+    return ev.Clarification(
+        request_id=frame_id,
+        questions=tuple(
+            ev.Question(
+                id=q["qid"],
+                text=q.get("question") or "",
+                choices=tuple(q.get("choices") or ()),
+                multiple=bool(q.get("multi_select")),
+            )
+            for q in params.get("questions") or []
+        ),
+    )
+
+
+def event_from_payload(kind: str, payload: dict):
+    """The glossary event for one gateway event, or None for events 0.1 does not show."""
+    match kind:
+        case "message.start":
+            display_kind = payload.get("display_kind")
+            if display_kind == "hidden":
+                return ev.TurnStarted(automatic=True)
+            if display_kind:
+                return ev.TurnStarted(message=payload.get("display_text") or "", automatic=True)
+            return ev.TurnStarted(message=payload.get("text"))
+        case "reasoning.delta" | "reasoning.available" | "thinking.delta":
+            return ev.ReasoningChunk(payload.get("text") or "") if payload.get("text") else None
+        case "message.delta":
+            return ev.ReplyChunk(payload["text"]) if payload.get("text") else None
+        case "message.interim":
+            if payload.get("already_streamed") or not payload.get("text"):
+                return None
+            return ev.ReplyChunk(payload["text"])
+        case "tool.start":
+            return ev.ToolCallStarted(
+                ev.ToolCall(
+                    id=payload["tool_id"],
+                    name=payload.get("name") or "",
+                    summary=payload.get("context") or payload.get("preview") or "",
+                )
+            )
+        case "tool.complete":
+            result = payload.get("result")
+            failed = isinstance(result, dict) and bool(result.get("error"))
+            text = payload.get("result_text") or payload.get("summary")
+            return ev.ToolCallFinished(payload["tool_id"], result=text, failed=failed)
+        case "message.complete":
+            outcome = _OUTCOMES.get(payload.get("status") or "complete", ev.Outcome.COMPLETE)
+            error = payload.get("error") or payload.get("failure_reason")
+            return ev.TurnFinished(
+                outcome,
+                reply=payload.get("text") or None,
+                error=error if outcome is ev.Outcome.FAILED else None,
+            )
+        case "session.title":
+            return ev.Retitled(payload.get("title") or "")
+        case "error":
+            return ev.ConversationFailed(payload.get("message") or "")
+    return None
+
+
+def _join(existing: str, more: str | None) -> str:
+    if not more:
+        return existing
+    return f"{existing}\n\n{more}" if existing else more

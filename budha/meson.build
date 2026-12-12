@@ -11,5 +11,6 @@ py.install_sources(
   subdir: 'budha',
 )
 
+subdir('conversation')
 subdir('hermes')
 subdir('ui')

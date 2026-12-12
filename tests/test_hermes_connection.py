@@ -3,43 +3,8 @@
 import pytest
 
 from budha.hermes import rendezvous
-from budha.hermes.client import Hermes, Status
-from tests.fakes import GRANT, FakeTransport, Gateways, ManualScheduler
-
-
-class Harness:
-    def __init__(self, *gateway_results):
-        self.scheduler = ManualScheduler()
-        self.transports = []
-        self.statuses = []
-        self.events = []
-        self.gateways = Gateways(*gateway_results)
-        self.hermes = Hermes(
-            on_status=lambda status, detail=None: self.statuses.append((status, detail)),
-            on_event=lambda conversation_id, event: self.events.append((conversation_id, event)),
-            find_gateway=self.gateways,
-            transport_factory=self.new_transport,
-            scheduler=self.scheduler,
-        )
-
-    def new_transport(self):
-        transport = FakeTransport()
-        self.transports.append(transport)
-        return transport
-
-    @property
-    def transport(self):
-        return self.transports[-1]
-
-    @property
-    def status(self):
-        return self.statuses[-1][0]
-
-    def connect(self):
-        self.hermes.start()
-        self.scheduler.run()
-        self.transport.handshake()
-        self.scheduler.run()
+from budha.hermes.client import Status
+from tests.fakes import GRANT, Harness
 
 
 @pytest.fixture
