@@ -23,7 +23,18 @@ OUT = Path(sys.argv[1])
 SCENES = (
     sys.argv[2].split(",")
     if len(sys.argv) > 2
-    else ["start", "conversation", "no-gateway", "needs-update", "narrow"]
+    else [
+        "start",
+        "conversation",
+        "streaming",
+        "new-conversation",
+        "approval",
+        "clarification",
+        "reconnecting",
+        "no-gateway",
+        "needs-update",
+        "narrow",
+    ]
 )
 
 
@@ -56,7 +67,14 @@ def run_scene(scene):
         if scene == "narrow":
             window.set_default_size(400, 700)
         yield 600
-        if scene in ("conversation", "narrow", "streaming", "approval", "clarification"):
+        if scene in (
+            "conversation",
+            "narrow",
+            "streaming",
+            "approval",
+            "clarification",
+            "reconnecting",
+        ):
             window.on_conversation_activated(None, "c1")
             yield 600
         if scene in ("approval", "clarification"):
@@ -70,6 +88,9 @@ def run_scene(scene):
             else:
                 window.hermes.request("c1", fake_hermes.CLARIFICATION)
             yield 300
+        if scene == "reconnecting":
+            window.show_status(Status.RECONNECTING, None)
+            yield 700
         if scene == "streaming":
             window.hermes.hold_turn = True
             window.on_send(None, "Run the tests again")

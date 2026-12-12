@@ -152,9 +152,21 @@ class Hermes:
     def open_conversation(self, conversation_id: str, done) -> None:
         """Resume a stored conversation: done(OpenedConversation | Failure).
 
-        From then on, its events arrive through on_event.
+        From then on, its events arrive through on_event, until close_conversation.
+        After a reconnect it is resumed again and reported as Resynced.
         """
+        self._resume(conversation_id, done)
 
+    def close_conversation(self, conversation_id: str) -> None:
+        """Stop reporting a conversation's events; it is no longer shown."""
+        self._opened.discard(conversation_id)
+        for session_id in [k for k, v in self._live_to_stored.items() if v == conversation_id]:
+            del self._live_to_stored[session_id]
+        self._stored_to_live.pop(conversation_id, None)
+        for frame_id in [f for f, entry in self._requests.items() if entry[0] == conversation_id]:
+            del self._requests[frame_id]
+
+    def _resume(self, conversation_id: str, done) -> None:
         def resumed(result):
             if isinstance(result, Failure):
                 return done(result)
@@ -167,6 +179,16 @@ class Hermes:
             done(opened)
 
         self._call("session.resume", {"session_id": conversation_id}, resumed)
+
+    def _catch_up(self) -> None:
+        """After a reconnect: resume what is open, so nothing streamed meanwhile is lost."""
+        for conversation_id in list(self._opened):
+
+            def resynced(result, conversation_id=conversation_id):
+                if not isinstance(result, Failure) and conversation_id in self._opened:
+                    self._on_event(conversation_id, ev.Resynced(result))
+
+            self._resume(conversation_id, resynced)
 
     def create_conversation(self, model, done) -> None:
         """Start a new conversation: done(conversation id | Failure). `model` may be None
@@ -337,11 +359,14 @@ class Hermes:
                 self._needs_update(_("Hermes lacks: {}").format(", ".join(missing)))
                 return
             self._session_create = result.get("session_create") or {}
+            reconnected = self._ever_connected
             self._connected = True
             self._ever_connected = True
             self._lost_at = None
             self._backoff = 0
             self._set_status(Status.CONNECTED)
+            if reconnected:
+                self._catch_up()
 
         # Without this call the gateway refuses every approval and
         # clarification for this connection (Hermes' integration guide).

@@ -184,6 +184,11 @@ class Window(Adw.ApplicationWindow):
     def _show_conversation(self, conversation: Conversation | None) -> None:
         if self.conversation is not None:
             self.conversation.disconnect(self._conversation_changed)
+            if (
+                conversation is None
+                or conversation.conversation_id != self.conversation.conversation_id
+            ):
+                self.hermes.close_conversation(self.conversation.conversation_id)
         self.conversation = conversation
         if conversation is not None:
             conversation.connect(self._conversation_changed)
