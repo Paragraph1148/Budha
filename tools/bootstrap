@@ -1,0 +1,8 @@
+#!/bin/sh
+# Creates .venv inside the GNOME 51 SDK with the test-only tools (pytest,
+# ruff), then configures the Meson build in _build. Run once after cloning.
+set -eu
+cd "$(dirname "$0")/.."
+tools/sdk python3 -m venv --system-site-packages .venv
+tools/sdk .venv/bin/pip install --quiet --upgrade pytest ruff
+tools/sdk meson setup --reconfigure _build -Dprofile=development --prefix="$PWD/_install"

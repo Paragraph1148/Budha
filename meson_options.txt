@@ -1,0 +1,7 @@
+option(
+  'profile',
+  type: 'combo',
+  choices: ['default', 'development'],
+  value: 'default',
+  description: 'The development profile installs as io.github.Paragraph1148.Budha.Devel, beside a release build.',
+)
