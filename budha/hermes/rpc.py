@@ -23,7 +23,7 @@ METHOD_NOT_FOUND = -32601
 class RpcConnection:
     def __init__(self, send, on_event, on_request):
         """`send(text)` writes one frame. `on_event(params)` gets each event's params.
-        `on_request(method, params, respond)` gets each gateway request; call
+        `on_request(id, method, params, respond)` gets each gateway request; call
         `respond(result)` or `respond(error=Failure(...))` exactly once."""
         self._send = send
         self._on_event = on_event
@@ -43,7 +43,10 @@ class RpcConnection:
         if "method" in frame:
             if "id" in frame:
                 self._on_request(
-                    frame["method"], frame.get("params") or {}, self._responder(frame["id"])
+                    frame["id"],
+                    frame["method"],
+                    frame.get("params") or {},
+                    self.responder(frame["id"]),
                 )
             elif frame["method"] == "event":
                 self._on_event(frame.get("params") or {})
@@ -63,7 +66,9 @@ class RpcConnection:
         for done in pending.values():
             done(Failure(message))
 
-    def _responder(self, request_id):
+    def responder(self, request_id):
+        """A function that answers the gateway request `request_id` once."""
+
         def respond(result=None, error: Failure | None = None):
             frame = {"jsonrpc": "2.0", "id": request_id}
             if error is not None:

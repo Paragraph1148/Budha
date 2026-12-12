@@ -1,0 +1,356 @@
+"""Hermes: opening conversations and reporting what happens in them, in glossary terms."""
+
+import pytest
+
+from budha.hermes import events as ev
+from budha.hermes.rpc import Failure
+from tests.fakes import Harness
+
+STORED = "20261212_101500_abcd"
+LIVE = "live-7"
+
+HISTORY = [
+    {"role": "user", "text": "What's in my project folder?", "row_id": 1},
+    {"role": "assistant", "reasoning": "I should list it.", "row_id": 2},
+    {
+        "role": "tool",
+        "name": "terminal",
+        "context": "ls ~/project",
+        "tool_call_id": "call_1",
+        "args": {"command": "ls ~/project"},
+    },
+    {
+        "role": "assistant",
+        "reasoning": "Now answer.",
+        "text": "A README and a docs folder.",
+        "row_id": 3,
+    },
+    {"role": "user", "display_kind": "hidden", "text": "internal scaffolding", "row_id": 4},
+    {
+        "role": "user",
+        "display_kind": "process_complete",
+        "text": "raw",
+        "display_metadata": {"display_text": "Background job finished"},
+        "row_id": 5,
+    },
+    {"role": "assistant", "text": "Your job is done.", "row_id": 6},
+]
+
+
+def resume_result(**extra):
+    result = {
+        "session_id": LIVE,
+        "stored_session_id": STORED,
+        "message_count": len(HISTORY),
+        "messages": HISTORY,
+        "info": {"model": "claude-opus-5-5", "provider": "anthropic", "title": "Project folder"},
+    }
+    result.update(extra)
+    return result
+
+
+@pytest.fixture
+def harness():
+    harness = Harness()
+    harness.connect()
+    return harness
+
+
+def open_conversation(harness, **extra):
+    opened = []
+    harness.hermes.open_conversation(STORED, opened.append)
+    harness.transport.reply("session.resume", resume_result(**extra))
+    harness.scheduler.run()
+    return opened[0]
+
+
+def events(harness):
+    return [event for conversation_id, event in harness.events if conversation_id == STORED]
+
+
+def test_opening_resumes_the_stored_conversation(harness):
+    harness.hermes.open_conversation(STORED, lambda result: None)
+
+    request = harness.transport.last_request("session.resume")
+    assert request["params"]["session_id"] == STORED
+
+
+def test_history_becomes_turns(harness):
+    opened = open_conversation(harness)
+
+    assert opened.conversation_id == STORED
+    assert opened.title == "Project folder"
+    assert opened.model == "claude-opus-5-5"
+    first, second = opened.turns
+    assert first.message == "What's in my project folder?"
+    assert first.reasoning == "I should list it.\n\nNow answer."
+    assert [(t.name, t.summary) for t in first.tool_calls] == [("terminal", "ls ~/project")]
+    assert first.reply == "A README and a docs folder."
+    assert first.outcome is ev.Outcome.COMPLETE
+    assert second.message == "Background job finished"
+    assert second.automatic
+    assert second.reply == "Your job is done."
+
+
+def test_a_running_turn_comes_back_from_inflight(harness):
+    opened = open_conversation(
+        harness,
+        running=True,
+        inflight={"user": "Keep going", "assistant": "Half of the", "streaming": True},
+    )
+
+    last = opened.turns[-1]
+    assert last.message == "Keep going"
+    assert last.reply == "Half of the"
+    assert last.outcome is None
+
+
+def test_an_open_approval_comes_back_with_the_conversation(harness):
+    opened = open_conversation(
+        harness,
+        open_requests=[
+            {
+                "id": "srq-3",
+                "method": "approval",
+                "params": {
+                    "session_id": LIVE,
+                    "request_id": "a1",
+                    "command": "rm -rf build",
+                    "kind": "command",
+                    "choices": ["once", "session", "deny"],
+                },
+            }
+        ],
+    )
+
+    (approval,) = opened.open_requests
+    assert approval.command == "rm -rf build"
+    harness.hermes.answer_approval(approval, ev.ApprovalChoice.ALLOW_ONCE)
+    assert harness.transport.sent[-1] == {
+        "jsonrpc": "2.0",
+        "id": "srq-3",
+        "result": {"choice": "once"},
+    }
+
+
+def test_a_turn_streams_as_glossary_events(harness):
+    open_conversation(harness)
+    t = harness.transport
+
+    t.event("message.start", {"text": "Run the tests"}, session_id=LIVE)
+    t.event("reasoning.delta", {"text": "Let me "}, session_id=LIVE)
+    t.event(
+        "tool.start", {"tool_id": "c2", "name": "terminal", "context": "pytest -q"}, session_id=LIVE
+    )
+    t.event(
+        "tool.complete",
+        {"tool_id": "c2", "name": "terminal", "result_text": "3 passed"},
+        session_id=LIVE,
+    )
+    t.event("message.delta", {"text": "All "}, session_id=LIVE)
+    t.event("message.delta", {"text": None}, session_id=LIVE)  # a segment boundary carries no text
+    t.event("message.complete", {"text": "All three pass.", "status": "complete"}, session_id=LIVE)
+    harness.scheduler.run()
+
+    assert events(harness) == [
+        ev.TurnStarted(message="Run the tests"),
+        ev.ReasoningChunk("Let me "),
+        ev.ToolCallStarted(ev.ToolCall(id="c2", name="terminal", summary="pytest -q")),
+        ev.ToolCallFinished("c2", result="3 passed"),
+        ev.ReplyChunk("All "),
+        ev.TurnFinished(ev.Outcome.COMPLETE, reply="All three pass."),
+    ]
+
+
+def test_interrupted_and_failed_turns_say_so(harness):
+    open_conversation(harness)
+
+    harness.transport.event("message.complete", {"status": "interrupted"}, session_id=LIVE)
+    harness.transport.event(
+        "message.complete", {"status": "error", "error": "rate limited"}, session_id=LIVE
+    )
+    harness.scheduler.run()
+
+    assert events(harness) == [
+        ev.TurnFinished(ev.Outcome.STOPPED),
+        ev.TurnFinished(ev.Outcome.FAILED, error="rate limited"),
+    ]
+
+
+def test_interim_text_not_already_streamed_is_part_of_the_reply(harness):
+    open_conversation(harness)
+
+    harness.transport.event(
+        "message.interim", {"text": "Checking.", "already_streamed": False}, session_id=LIVE
+    )
+    harness.transport.event(
+        "message.interim", {"text": "Seen.", "already_streamed": True}, session_id=LIVE
+    )
+    harness.scheduler.run()
+
+    assert events(harness) == [ev.ReplyChunk("Checking.")]
+
+
+def test_events_for_conversations_not_opened_here_are_ignored(harness):
+    open_conversation(harness)
+
+    harness.transport.event("message.delta", {"text": "elsewhere"}, session_id="someone-else")
+    harness.scheduler.run()
+
+    assert events(harness) == []
+    assert harness.events == []
+
+
+def test_retitling_and_session_errors_are_reported(harness):
+    open_conversation(harness)
+
+    harness.transport.event(
+        "session.title", {"session_id": STORED, "title": "Tests"}, session_id=STORED
+    )
+    harness.transport.event("error", {"message": "model switch failed"}, session_id=LIVE)
+    harness.scheduler.run()
+
+    assert events(harness) == [ev.Retitled("Tests"), ev.ConversationFailed("model switch failed")]
+
+
+def test_an_approval_request_is_reported_and_answered(harness):
+    open_conversation(harness)
+
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": "srq-9",
+            "method": "approval",
+            "params": {
+                "session_id": LIVE,
+                "request_id": "a9",
+                "kind": "access",
+                "path": "/home/user/Documents",
+                "access": "read_write",
+                "description": "Write the report",
+                "choices": ["once", "session", "always", "deny"],
+                "allow_permanent": True,
+            },
+        }
+    )
+    harness.scheduler.run()
+
+    (requested,) = events(harness)
+    approval = requested.approval
+    assert approval.kind is ev.ApprovalKind.FOLDER
+    assert approval.folder == "/home/user/Documents"
+    assert approval.read_write
+    assert ev.ApprovalChoice.ALWAYS_ALLOW in approval.choices
+
+    harness.hermes.answer_approval(approval, ev.ApprovalChoice.ALLOW_FOR_CONVERSATION)
+    assert harness.transport.sent[-1] == {
+        "jsonrpc": "2.0",
+        "id": "srq-9",
+        "result": {"choice": "session"},
+    }
+
+
+def test_always_allow_is_offered_only_when_hermes_permits_it(harness):
+    open_conversation(harness)
+
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": "srq-1",
+            "method": "approval",
+            "params": {
+                "session_id": LIVE,
+                "request_id": "a1",
+                "kind": "network",
+                "host": "example.com",
+                "choices": ["once", "session", "always", "deny"],
+                "allow_permanent": False,
+            },
+        }
+    )
+    harness.scheduler.run()
+
+    approval = events(harness)[0].approval
+    assert approval.host == "example.com"
+    assert ev.ApprovalChoice.ALWAYS_ALLOW not in approval.choices
+
+
+def test_a_clarification_is_reported_answered_or_skipped(harness):
+    open_conversation(harness)
+    question = {"qid": "q1", "question": "Which branch?", "choices": ["main", "dev"]}
+
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": "srq-4",
+            "method": "clarify",
+            "params": {"session_id": LIVE, "questions": [question]},
+        }
+    )
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": "srq-5",
+            "method": "clarify",
+            "params": {"session_id": LIVE, "questions": [question]},
+        }
+    )
+    harness.scheduler.run()
+
+    first, second = (e.clarification for e in events(harness))
+    assert first.questions == (ev.Question("q1", "Which branch?", ("main", "dev")),)
+    harness.hermes.answer_clarification(first, {"q1": "dev"})
+    assert harness.transport.sent[-1]["result"] == {"answers": {"q1": "dev"}}
+    harness.hermes.answer_clarification(second, None)
+    assert harness.transport.sent[-1]["result"] == {}
+
+
+def test_withdrawn_requests_are_reported(harness):
+    open_conversation(harness)
+    for frame_id, approval_id in (("srq-1", "a1"), ("srq-2", "a2")):
+        harness.transport.push(
+            {
+                "jsonrpc": "2.0",
+                "id": frame_id,
+                "method": "approval",
+                "params": {
+                    "session_id": LIVE,
+                    "request_id": approval_id,
+                    "command": "make",
+                    "kind": "command",
+                },
+            }
+        )
+
+    harness.transport.event(
+        "request.cancel",
+        {"id": "srq-1", "method": "approval", "reason": "timeout"},
+        session_id=LIVE,
+    )
+    harness.transport.event(
+        "approval.cancelled",
+        {
+            "session_id": LIVE,
+            "stored_session_id": STORED,
+            "reason": "interrupt",
+            "cancelled_count": 1,
+            "request_ids": ["a2"],
+        },
+        session_id=LIVE,
+    )
+    harness.scheduler.run()
+
+    assert events(harness)[2:] == [
+        ev.RequestWithdrawn("srq-1", "timeout"),
+        ev.RequestWithdrawn("srq-2", "interrupt"),
+    ]
+
+
+def test_calls_fail_at_once_when_not_connected():
+    harness = Harness()
+    results = []
+
+    harness.hermes.open_conversation(STORED, results.append)
+    harness.scheduler.run()
+
+    assert results == [Failure("not connected")]

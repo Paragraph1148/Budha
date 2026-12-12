@@ -3,7 +3,8 @@
 from enum import Enum, auto
 from gettext import gettext as _
 
-from budha.hermes import rendezvous
+from budha.hermes import events as ev
+from budha.hermes import rendezvous, translate
 from budha.hermes.rpc import METHOD_NOT_FOUND, Failure, RpcConnection
 
 # Capabilities 0.1 relies on, from runtime.describe (docs/spec/0.1.md).
@@ -62,6 +63,15 @@ class Hermes:
         self._retry = None
         self._status = None
 
+        # Conversations opened through this client, keyed by the stored id
+        # callers use; the gateway's events name the live session id.
+        self._opened: set[str] = set()
+        self._live_to_stored: dict[str, str] = {}
+        # Open gateway requests: frame id -> (conversation id, respond).
+        self._requests: dict[str, tuple[str, object]] = {}
+        # Approvals also have their own id, which approval.cancelled uses.
+        self._approval_frames: dict[str, str] = {}
+
     # Lifecycle
 
     def start(self) -> None:
@@ -73,6 +83,67 @@ class Hermes:
         self._attempt += 1
         self._cancel_retry()
         self._close_transport("stopped")
+
+    # Conversations
+
+    def open_conversation(self, conversation_id: str, done) -> None:
+        """Resume a stored conversation: done(OpenedConversation | Failure).
+
+        From then on, its events arrive through on_event.
+        """
+
+        def resumed(result):
+            if isinstance(result, Failure):
+                return done(result)
+            self._track(conversation_id, result)
+            opened = translate.opened_from_resume(conversation_id, result)
+            for entry in result.get("open_requests") or []:
+                self._remember_request(
+                    conversation_id, entry["id"], entry["method"], entry.get("params") or {}
+                )
+            done(opened)
+
+        self._call("session.resume", {"session_id": conversation_id}, resumed)
+
+    def answer_approval(self, approval: ev.Approval, choice: ev.ApprovalChoice) -> None:
+        self._answer(approval.request_id, {"choice": choice.value})
+
+    def answer_clarification(self, clarification: ev.Clarification, answers: dict | None) -> None:
+        """Answer by question id, or pass None to skip the clarification."""
+        self._answer(clarification.request_id, {} if answers is None else {"answers": answers})
+
+    def _answer(self, request_id: str, result: dict) -> None:
+        entry = self._requests.pop(request_id, None)
+        if entry is not None:
+            entry[1](result)
+
+    def _call(self, method: str, params: dict, done) -> None:
+        if not self._connected or self._rpc is None:
+            self._scheduler.call_soon(done, Failure(_("not connected")))
+            return
+        self._rpc.request(method, params, done)
+
+    def _track(self, conversation_id: str, result: dict) -> None:
+        self._opened.add(conversation_id)
+        for key in ("session_id", "stored_session_id"):
+            if result.get(key):
+                self._live_to_stored[result[key]] = conversation_id
+
+    def _conversation_for(self, session_id) -> str | None:
+        if session_id in self._opened:
+            return session_id
+        return self._live_to_stored.get(session_id)
+
+    def _remember_request(self, conversation_id, frame_id, method, params, respond=None):
+        request = translate.request_from_frame(frame_id, method, params)
+        if request is None:
+            return None
+        if respond is None:
+            respond = self._rpc.responder(frame_id)
+        self._requests[frame_id] = (conversation_id, respond)
+        if method == "approval" and params.get("request_id"):
+            self._approval_frames[params["request_id"]] = frame_id
+        return request
 
     # Connecting
 
@@ -197,6 +268,10 @@ class Hermes:
             transport.close()
         if rpc is not None:
             rpc.fail_all(reason)
+        # Open requests belonged to that connection; a resume brings back
+        # any that are still open.
+        self._requests.clear()
+        self._approval_frames.clear()
 
     def _set_status(self, status, detail=None) -> None:
         if (status, detail) != self._status:
@@ -206,10 +281,42 @@ class Hermes:
     # Frames from the gateway
 
     def _event(self, params) -> None:
-        if params.get("type") == "gateway.ready":
+        kind = params.get("type")
+        if kind == "gateway.ready":
             self._handshake()
+            return
+        payload = params.get("payload") or {}
+        conversation_id = self._conversation_for(params.get("session_id"))
+        if conversation_id is None:
+            return
+        if kind == "request.cancel":
+            self._withdraw(conversation_id, payload.get("id"), payload.get("reason") or "")
+        elif kind == "approval.cancelled":
+            for approval_id in payload.get("request_ids") or []:
+                frame_id = self._approval_frames.pop(approval_id, None)
+                self._withdraw(conversation_id, frame_id, payload.get("reason") or "")
+        else:
+            event = translate.event_from_payload(kind, payload)
+            if event is not None:
+                self._on_event(conversation_id, event)
 
-    def _server_request(self, method, params, respond) -> None:
+    def _withdraw(self, conversation_id, frame_id, reason) -> None:
+        if frame_id is not None and self._requests.pop(frame_id, None) is not None:
+            self._on_event(conversation_id, ev.RequestWithdrawn(frame_id, reason))
+
+    def _server_request(self, frame_id, method, params, respond) -> None:
+        if method in ("approval", "clarify"):
+            conversation_id = self._conversation_for(params.get("session_id"))
+            if conversation_id is None:
+                # Another window may be showing that conversation and can
+                # answer; refusing here would refuse it for everyone.
+                return
+            request = self._remember_request(conversation_id, frame_id, method, params, respond)
+            if isinstance(request, ev.Approval):
+                self._on_event(conversation_id, ev.ApprovalRequested(request))
+            else:
+                self._on_event(conversation_id, ev.ClarificationRequested(request))
+            return
         # Budha answers only what 0.1 supports (ADR 0005); anything else is
         # refused at once so the agent fails fast instead of waiting.
         respond(error=Failure(f"Budha does not support {method}", METHOD_NOT_FOUND))
