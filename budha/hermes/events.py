@@ -79,6 +79,24 @@ class Clarification:
 
 
 @dataclass(frozen=True)
+class ModelChoice:
+    provider: str  # Hermes' provider slug, e.g. "anthropic"
+    model: str
+
+
+@dataclass(frozen=True)
+class ProviderModels:
+    name: str
+    models: tuple[ModelChoice, ...]
+
+
+@dataclass(frozen=True)
+class ModelChoices:
+    current: ModelChoice | None
+    providers: tuple[ProviderModels, ...]
+
+
+@dataclass(frozen=True)
 class ConversationSummary:
     """A stored conversation as the sidebar lists it."""
 
@@ -100,6 +118,7 @@ class OpenedConversation:
     title: str
     model: str
     turns: list[TurnRecord]
+    provider: str = ""
     open_requests: list[Approval | Clarification] = field(default_factory=list)
 
 

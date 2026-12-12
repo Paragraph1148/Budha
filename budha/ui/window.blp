@@ -127,6 +127,17 @@ template $BudhaWindow: Adw.ApplicationWindow {
               title-widget: Adw.WindowTitle window_title {
                 title: _("Budha");
               };
+
+              [end]
+              Gtk.MenuButton model_button {
+                always-show-arrow: true;
+                visible: false;
+                tooltip-text: _("Model");
+
+                accessibility {
+                  label: _("Model");
+                }
+              }
             }
 
             [top]

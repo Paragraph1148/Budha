@@ -43,10 +43,17 @@ class Turn:
 
 
 class Conversation:
-    def __init__(self, conversation_id: str | None = None, title: str = "", model: str = ""):
+    def __init__(
+        self,
+        conversation_id: str | None = None,
+        title: str = "",
+        model: str = "",
+        provider: str = "",
+    ):
         self.conversation_id = conversation_id
         self.title = title
         self.model = model
+        self.provider = provider
         self.turns: list[Turn] = []
         self._observers = []
 
@@ -129,6 +136,7 @@ class Conversation:
         self.conversation_id = opened.conversation_id
         self.title = opened.title
         self.model = opened.model
+        self.provider = opened.provider
         self.turns = [Turn.from_record(record) for record in opened.turns]
         if self.turns and self.turns[-1].running:
             for request in opened.open_requests:

@@ -532,3 +532,72 @@ def test_each_message_gets_its_own_submission_id(harness):
     second = harness.transport.last_request("prompt.submit")["params"]["submission_id"]
 
     assert first != second
+
+
+OPTIONS = {
+    "model": "claude-opus-5-5",
+    "provider": "anthropic",
+    "providers": [
+        {
+            "slug": "anthropic",
+            "name": "Anthropic",
+            "models": ["claude-opus-5-5", "claude-sonnet-5-5"],
+            "authenticated": True,
+            "is_current": True,
+        },
+        {"slug": "openrouter", "name": "OpenRouter", "models": ["nousresearch/hermes-4-405b"]},
+        {"slug": "openai", "name": "OpenAI", "models": ["gpt-6"], "authenticated": False},
+        {"slug": "empty", "name": "Nothing", "models": []},
+    ],
+}
+
+
+def test_models_are_listed_by_provider_with_the_current_one(harness):
+    choices = []
+
+    harness.hermes.list_models(choices.append)
+    harness.transport.reply("model.options", OPTIONS)
+    harness.scheduler.run()
+
+    (models,) = choices
+    assert models.current == ev.ModelChoice("anthropic", "claude-opus-5-5")
+    assert [(p.name, [m.model for m in p.models]) for p in models.providers] == [
+        ("Anthropic", ["claude-opus-5-5", "claude-sonnet-5-5"]),
+        ("OpenRouter", ["nousresearch/hermes-4-405b"]),
+    ]
+
+
+def test_choosing_a_model_switches_only_the_open_conversation(harness):
+    open_conversation(harness)
+    done = []
+
+    harness.hermes.choose_model(
+        STORED, ev.ModelChoice("openrouter", "nousresearch/hermes-4-405b"), done.append
+    )
+    request = harness.transport.last_request("command.dispatch")
+    harness.transport.reply("command.dispatch", {"type": "exec", "output": "Switched"})
+    harness.scheduler.run()
+
+    # --session keeps the pick out of Hermes' config.yaml.
+    assert request["params"] == {
+        "name": "model",
+        "arg": "openrouter:nousresearch/hermes-4-405b --session",
+        "session_id": LIVE,
+    }
+    assert done == [None]
+
+
+def test_a_new_conversation_starts_with_the_chosen_model(harness):
+    harness.hermes.create_conversation(
+        ev.ModelChoice("anthropic", "claude-sonnet-5-5"), lambda r: None
+    )
+
+    params = harness.transport.last_request("session.create")["params"]
+    assert (params["provider"], params["model"]) == ("anthropic", "claude-sonnet-5-5")
+
+
+def test_an_opened_conversation_knows_its_provider(harness):
+    opened = open_conversation(harness)
+
+    assert opened.model == "claude-opus-5-5"
+    assert opened.provider == "anthropic"
