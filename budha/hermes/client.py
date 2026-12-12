@@ -1,5 +1,6 @@
 """The Hermes client: Budha's one seam to Hermes (ADR 0001, docs/design/architecture.md)."""
 
+import uuid
 from enum import Enum, auto
 from gettext import gettext as _
 
@@ -99,16 +100,54 @@ class Hermes:
     PAGE_SIZE = 50
 
     def list_conversations(self, cursor: str | None, done) -> None:
-        """One page of stored conversations, newest first: done(ConversationPage | Failure).
+        """One page of conversations, newest first: done(ConversationPage | Failure).
 
         Pass the page's next_cursor to get the following page.
         """
-        params = {"scope": "stored", "picker": True, "limit": self.PAGE_SIZE}
+        stored = {"scope": "stored", "picker": True, "limit": self.PAGE_SIZE}
         if cursor is not None:
-            params["cursor"] = cursor
+            stored["cursor"] = cursor
+            self._call(
+                "session.list",
+                stored,
+                lambda result: done(
+                    _map(
+                        result,
+                        lambda r: translate.merge_pages(
+                            translate.summaries_from_list(r), next_cursor=r.get("next_cursor")
+                        ),
+                    )
+                ),
+            )
+            return
+
+        # Conversations started through the gateway are listed in the live
+        # scope only, and older history in the stored one (Hermes' "Gateway
+        # local sessions" guide), so the first page is both. Only the stored
+        # scope pages.
+        results = {}
+
+        def arrived(scope, result):
+            results[scope] = result
+            if len(results) < 2:
+                return
+            failure = next((r for r in results.values() if isinstance(r, Failure)), None)
+            if failure is not None:
+                return done(failure)
+            done(
+                translate.merge_pages(
+                    translate.summaries_from_list(results["live"]),
+                    translate.summaries_from_list(results["stored"]),
+                    next_cursor=results["stored"].get("next_cursor"),
+                )
+            )
+
         self._call(
-            "session.list", params, lambda result: done(_map(result, translate.page_from_list))
+            "session.list",
+            {"picker": True, "limit": self.PAGE_SIZE},
+            lambda result: arrived("live", result),
         )
+        self._call("session.list", stored, lambda result: arrived("stored", result))
 
     def open_conversation(self, conversation_id: str, done) -> None:
         """Resume a stored conversation: done(OpenedConversation | Failure).
@@ -160,9 +199,11 @@ class Hermes:
         if session_id is None:
             self._scheduler.call_soon(done, Failure(_("the conversation is not open")))
             return
+        # The submission id makes the submit idempotent: the gateway refuses
+        # a submit without one (Hermes' "Gateway local sessions" guide).
         self._call(
             "prompt.submit",
-            {"session_id": session_id, "text": text},
+            {"session_id": session_id, "submission_id": uuid.uuid4().hex, "text": text},
             lambda result: done(result if isinstance(result, Failure) else None),
         )
 

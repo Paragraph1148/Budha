@@ -99,5 +99,6 @@ def run_scene(scene):
     app.run([])
 
 
-for scene in SCENES:
-    run_scene(scene)
+if __name__ == "__main__":
+    for scene in SCENES:
+        run_scene(scene)
