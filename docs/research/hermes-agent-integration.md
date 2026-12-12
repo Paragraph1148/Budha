@@ -350,7 +350,25 @@ For config, sessions and skills, use Hermes' interfaces (gateway `config.*`, `se
 - How many Hermes-specific features are in scope after 0.1 (cron, skills, memory, agents, cost/usage, subagents)? That no longer decides ACP versus the gateway, because ACP is out. It still decides how much of the 268-method surface Budha must track.
 - Which Hermes versions will Budha support? Suggestion: a floor of v1.0.x on the stable channel, gated on `runtime.describe` capabilities. The protocol is still not declared stable, and v1.0 → v1.0.2 took three days.
 - Are remote Hermes hosts in scope? At v1.0 a remote backend is the gateway's Webapp listener (§8.10). SSH clients have a documented contract (`gateway-ssh-clients.md`), but it means running commands on the remote host over SSH.
-- Needs a hands-on test (not done here; **changed:** the `attach --start` part is dropped): do the control socket's path, ownership and permission checks pass from inside a Flatpak sandbox, with the grant Budha would request? Can a sandboxed client with `--share=network` reach the gateway's `127.0.0.1` WebSocket?
+- Needs a hands-on test (**done 2026-12-12, see §7.1**; **changed:** the `attach --start` part is dropped): do the control socket's path, ownership and permission checks pass from inside a Flatpak sandbox, with the grant Budha would request? Can a sandboxed client with `--share=network` reach the gateway's `127.0.0.1` WebSocket?
+
+### 7.1 Hands-on sandbox test (2026-12-12)
+
+Run on the maintainer's Fedora 45 machine against a live gateway, Hermes v1.0.2 (`750c82d`), `hermes-gateway.service` active, socket `~/.hermes/gateway.sock` mode 0600. The client was a stdlib Python probe run inside the GNOME 51 runtime with `flatpak run --no-documents-portal --command=python3 org.gnome.Sdk//51` plus the grants below. It sent `resolve-profile`, then `session-ticket` (`purpose: "interactive"`), then a raw WebSocket upgrade to `ws_url` with `[ws_protocol, ticket_protocol_prefix + ticket]`. The ticket was never printed. The probe script is not kept in the repo.
+
+| Sandbox grants | Socket visible | `resolve-profile` | `session-ticket` | WebSocket |
+|---|---|---|---|---|
+| `--share=network --filesystem=~/.hermes/gateway.sock` | yes | `ready`, attachable, `control: self` | ok, echoes match, `runtime_protocol: 1` | `101`, server selected `hermes-gateway-v1` |
+| `--share=network --filesystem=~/.hermes/gateway.sock:ro` | yes | same | same | same |
+| `--share=network --nofilesystem=home` | no | `FileNotFoundError` | n/a | n/a |
+| `--unshare=network --filesystem=~/.hermes/gateway.sock` | yes | same as row 1 | same as row 1 | `ConnectionRefusedError` (loopback is the sandbox's own) |
+
+Findings:
+
+- **A grant of the socket file alone, read-only, plus `--share=network`, is enough.** The gateway's `SO_PEERCRED` check accepts the sandboxed process as the same user. This answers the §7 open question: Budha does not need `--filesystem=~/.hermes`, so `.env` and `auth.json` stay outside the sandbox.
+- The ws_url host was `127.0.0.1`. With `--share=network` the sandbox shares the host's loopback.
+- **Not tested:** a file grant binds the socket's inode when the app starts. **Inference:** if the gateway restarts and recreates `gateway.sock`, a running Budha may keep seeing the dead node until it is restarted. That needs a gateway restart to test. The pointer-file fallback (`gateway.sock.path` to a socket under `$XDG_RUNTIME_DIR`) was not exercised either, because this gateway uses the direct socket.
+- `flatpak run` needed `--no-documents-portal` here only because this machine's document portal FUSE mount was missing. That is unrelated to Budha.
 
 ## 8. Changes in v1.0
 
