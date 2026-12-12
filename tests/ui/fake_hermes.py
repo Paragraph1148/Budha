@@ -118,3 +118,49 @@ def _stop(self, conversation_id):
 FakeHermes.create_conversation = _create
 FakeHermes.send_message = _send
 FakeHermes.stop_turn = _stop
+
+
+def _request(self, conversation_id, request):
+    """Make the open turn ask the user something."""
+    event = (
+        ev.ApprovalRequested(request)
+        if isinstance(request, ev.Approval)
+        else ev.ClarificationRequested(request)
+    )
+    self.on_event(conversation_id, event)
+
+
+def _answer_approval(self, approval, choice):
+    self.calls.append(("answer_approval", approval.request_id, choice))
+
+
+def _answer_clarification(self, clarification, answers):
+    self.calls.append(("answer_clarification", clarification.request_id, answers))
+
+
+FakeHermes.request = _request
+FakeHermes.answer_approval = _answer_approval
+FakeHermes.answer_clarification = _answer_clarification
+
+APPROVAL = ev.Approval(
+    "srq-1",
+    ev.ApprovalKind.COMMAND,
+    description="Run the test suite",
+    command="cd ~/Personal-projects/Budha && pytest -q",
+    choices=(
+        ev.ApprovalChoice.DENY,
+        ev.ApprovalChoice.ALLOW_ONCE,
+        ev.ApprovalChoice.ALLOW_FOR_CONVERSATION,
+        ev.ApprovalChoice.ALWAYS_ALLOW,
+    ),
+)
+FOLDER = ev.Approval(
+    "srq-2", ev.ApprovalKind.FOLDER, folder="/home/user/Documents/Reports", read_write=True
+)
+CLARIFICATION = ev.Clarification(
+    "srq-3",
+    (
+        ev.Question("q1", "Which branch should I test?", ("main", "02-rendezvous")),
+        ev.Question("q2", "Anything to skip?"),
+    ),
+)

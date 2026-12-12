@@ -56,9 +56,20 @@ def run_scene(scene):
         if scene == "narrow":
             window.set_default_size(400, 700)
         yield 600
-        if scene in ("conversation", "narrow", "streaming"):
+        if scene in ("conversation", "narrow", "streaming", "approval", "clarification"):
             window.on_conversation_activated(None, "c1")
             yield 600
+        if scene in ("approval", "clarification"):
+            from tests.ui import fake_hermes
+
+            window.hermes.hold_turn = True
+            window.on_send(None, "Run the tests again")
+            yield 500
+            if scene == "approval":
+                window.hermes.request("c1", fake_hermes.APPROVAL)
+            else:
+                window.hermes.request("c1", fake_hermes.CLARIFICATION)
+            yield 300
         if scene == "streaming":
             window.hermes.hold_turn = True
             window.on_send(None, "Run the tests again")

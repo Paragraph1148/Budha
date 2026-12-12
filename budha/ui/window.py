@@ -43,7 +43,13 @@ class Window(Adw.ApplicationWindow):
         if self.get_application().profile == "development":
             self.add_css_class("devel")
 
-        self.transcript.set_turn_factory(TurnWidget)
+        self.transcript.set_turn_factory(
+            lambda turn: TurnWidget(
+                turn,
+                answer_approval=self._answer_approval,
+                answer_clarification=self._answer_clarification,
+            )
+        )
         self._add_action("new-conversation", self.new_conversation)
         self._add_action("retry", lambda: self.hermes.retry())
 
@@ -187,6 +193,16 @@ class Window(Adw.ApplicationWindow):
         self.window_title.set_title(title)
         self.window_title.set_subtitle(conversation.model)
         self.content_page.set_title(title)
+
+    def _answer_approval(self, approval, choice) -> None:
+        self.hermes.answer_approval(approval, choice)
+        if self.conversation is not None:
+            self.conversation.answered(approval.request_id)
+
+    def _answer_clarification(self, clarification, answers) -> None:
+        self.hermes.answer_clarification(clarification, answers)
+        if self.conversation is not None:
+            self.conversation.answered(clarification.request_id)
 
     def on_event(self, conversation_id: str, event) -> None:
         if self.conversation is not None and self.conversation.conversation_id == conversation_id:

@@ -1,0 +1,46 @@
+using Gtk 4.0;
+
+template $BudhaClarificationCard: Gtk.Box {
+  orientation: vertical;
+  spacing: 12;
+
+  styles [
+    "card",
+    "request-card",
+  ]
+
+  Gtk.Label {
+    label: _("Hermes Has a Question");
+    xalign: 0;
+
+    styles [
+      "heading",
+    ]
+  }
+
+  Gtk.Box questions {
+    orientation: vertical;
+    spacing: 12;
+  }
+
+  Gtk.Box {
+    spacing: 6;
+    halign: end;
+
+    Gtk.Button {
+      label: _("_Skip");
+      use-underline: true;
+      clicked => $on_skip();
+    }
+
+    Gtk.Button send_button {
+      label: _("_Send");
+      use-underline: true;
+      clicked => $on_send();
+
+      styles [
+        "suggested-action",
+      ]
+    }
+  }
+}

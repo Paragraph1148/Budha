@@ -1,6 +1,8 @@
 py.install_sources(
   files(
     '__init__.py',
+    'approval_card.py',
+    'clarification_card.py',
     'composer.py',
     'conversation_list.py',
     'transcript.py',
@@ -13,6 +15,8 @@ py.install_sources(
 blueprints = custom_target(
   'blueprints',
   input: files(
+    'approval-card.blp',
+    'clarification-card.blp',
     'composer.blp',
     'conversation-list.blp',
     'transcript.blp',
