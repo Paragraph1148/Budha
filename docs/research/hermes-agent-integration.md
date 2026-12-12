@@ -1,17 +1,24 @@
 # Driving Hermes Agent from another program
 
-- **Date researched:** 2026-11-21
-- **Hermes version examined:** tag `v0.23.3` (latest stable release, published 2026-11-20), commit `caafe5389ae585ef77387a962aee05b1bcf17029` (committed 2026-11-19).
-- **Question:** How can another program drive Hermes Agent, and what does a GUI (Budha: Python, GTK4, libadwaita, likely Flatpak) need to know to wrap it well?
+- **Date researched:** 2026-11-21 (v0.23.3); updated 2026-12-12 (v1.0.2).
+- **Hermes versions examined:**
+  - tag `v0.23.3` (stable, published 2026-11-20), commit `caafe5389ae585ef77387a962aee05b1bcf17029` (committed 2026-11-19). Sections 1–7 were first written against this tag.
+  - tag `v1.0.2` (stable, published 2026-12-11T08:05:57Z; release date in the notes 2026-12-10), commit `750c82d8c6ea29fe0d431cd71d4baef86692eb64` (committed 2026-12-10; annotated tag object `1b2bfa83bc7b66bfeafaacacaf711e560df19ee6`). Section 8 covers what changed. Statements in sections 1–7 that v1.0.2 makes wrong carry a **Changed in v1.0** note.
+- **Question:** How can another program drive Hermes Agent, and what does a GUI (Budha: Python, GTK4, libadwaita, shipped on Flathub without the `org.freedesktop.Flatpak` talk-name) need to know to wrap it well?
 
 ## Citation convention
 
-Unless a citation says otherwise, `path:line` refers to the `NousResearch/hermes-agent` repository at commit `caafe53` (tag `v0.23.3`). Docs pages are cited by their source file under `website/docs/`; they are published at `https://hermes-agent.nousresearch.com/docs/<same path without .md>`. I read the code but did not run it. **Unverified** marks a claim I could not confirm from a primary source. **Inference** marks my own reasoning from cited facts.
+Unless a citation says otherwise, `path:line` refers to the `NousResearch/hermes-agent` repository at commit `caafe53` (tag `v0.23.3`) in sections 1–7, and at commit `750c82d` (tag `v1.0.2`) in section 8 and in every **Changed in v1.0** note. Where the two could be confused, a citation names its commit, as in `path:line@750c82d`.
+
+Docs pages are cited by their source file. At v0.23.3 that is `website/docs/<path>`. **At v1.0.2 the docs source moved** to `apps/docs/content/en/<path>` (a Fumadocs/Next.js app; `apps/docs/README.md`), and `website/` holds only `website/static/api/model-catalog.json`. A v1.0.2 docs citation therefore starts with `apps/docs/content/en/`. Published URLs stay under `/docs/` (`apps/docs/README.md`), but the GitHub API now gives the homepage as `https://hermesagent.com` and the install docs use that host, while `README.md:7-10` still links `hermes-agent.nousresearch.com`. Which host serves the docs is **Unverified**.
+
+I read the code but did not run it. **Unverified** marks a claim I could not confirm from a primary source. **Inference** marks my own reasoning from cited facts.
 
 ## Sources
 
 - Repository: https://github.com/NousResearch/hermes-agent (canonical: the GitHub API reports `full_name: NousResearch/hermes-agent`, homepage `https://hermes-agent.nousresearch.com`, license MIT, language Python). The README links back to it (`README.md:12`).
-- Releases: https://github.com/NousResearch/hermes-agent/releases, read through the GitHub REST API on 2026-11-21.
+  - **Changed in v1.0:** on 2026-12-12 the GitHub API reports homepage `https://hermesagent.com` and license `NOASSERTION` (see §8.9 for why).
+- Releases: https://github.com/NousResearch/hermes-agent/releases, read through the GitHub REST API on 2026-11-21 and again on 2026-12-12 (release notes for v0.23.4, v0.23.5, v0.23.6, v1.0.0, v1.0.1 and v1.0.2). The repository has no CHANGELOG file at either tag; the release notes are the changelog.
 - Official docs: https://hermes-agent.nousresearch.com/docs/ (source in `website/docs/`).
 - Key docs pages:
   - `website/docs/developer-guide/programmatic-integration.md` (the official "how to drive Hermes from another program" page)
@@ -36,6 +43,7 @@ Unless a citation says otherwise, `path:line` refers to the `NousResearch/hermes
 
 - **What it is:** an LLM agent from Nous Research. It has a terminal UI, a messaging gateway (Telegram, Discord, Slack and others), persistent memory, skills the agent writes for itself, cron jobs and subagents (`README.md:19-31`). It works with many model providers. You switch providers with `hermes model` (`README.md:21`).
 - **License:** MIT (`pyproject.toml:13`, `LICENSE`, and the GitHub API license field).
+  - **Changed in v1.0:** still MIT (`pyproject.toml:17-18`), but `LICENSE:23-32` adds a "Third-Party Credentials and Fork Notice", and the GitHub API now reports `NOASSERTION`. See §8.9.
 - **Language:** Python, with TypeScript front ends. The Ink TUI is in `ui-tui/`, the Electron desktop app in `apps/desktop/` (`apps/desktop/package.json:195` pins `electron` 44.10.2), and a web UI in `web/`. Only Python 3.14 is supported. `requires-python` is `>=3.11,<3.15` only so that old installs can still update (`pyproject.toml:6-11`).
 - **Current version:** `v0.23.3`, published 2026-11-20 (GitHub releases API). The version committed in `pyproject.toml` is always `0.0.0`. Release jobs stamp the real version at build time (`pyproject.toml:3`; `website/docs/developer-guide/stable-releases.md:8-9`). `hermes --version` prints it (`website/docs/reference/cli-commands.md:27`).
 - **Versioning and release cadence** (from the GitHub releases API):
@@ -44,16 +52,19 @@ Unless a citation says otherwise, `path:line` refers to the `NousResearch/hermes
   - Canary prereleases (`vX.Y.Z+canary.<timestamp>`) are published about daily.
   - A source install follows the **stable** channel by default. Users can switch to `main` with `hermes update --set-channel main` (`website/docs/getting-started/updating.md:33-43`).
   - The SemVer version is `0.x`, and the docs announce breaking wire changes between releases (see §2.2). Inference: treat every release as possibly breaking.
+  - **Changed in v1.0:** after `v0.23.4` (11-24), `v0.23.5` (11-28) and `v0.23.6` (12-02) came `v1.0.0` (12-08), `v1.0.1` (12-11 00:41Z) and `v1.0.2` (12-11 08:05Z). The version is now `1.x`, but neither the release notes nor the docs declare any wire protocol stable (§8.1). Inference: 1.0 is a product milestone, not an API promise, so the advice to treat every release as possibly breaking still stands.
 - **Installation (supported paths):**
   - Linux, macOS and WSL2: `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash`. Windows: `install.ps1` (`README.md:37-51`; `website/docs/getting-started/installation.md:49-62`).
   - The script clones the source, bootstraps `uv`, and hands dependencies to Hermes' own package manager "PM". PM supplies pinned Python, Node.js, npm, pnpm, ripgrep and FFmpeg, and installs the `all` Python extra (`installation.md:75-88`).
   - Install layout for the POSIX script: code in `~/.hermes/hermes-agent/`, launcher at `~/.local/bin/hermes`, user data in `~/.hermes/`. `HERMES_HOME` overrides the data location (`installation.md:112-125`).
   - Other installs: macOS and Windows desktop bundles, Docker, Nix (Tier 2), and Termux APT (Tier 2) (`installation.md:22-43`; `platform-support.md:13-36`).
+  - **Changed in v1.0:** the install one-liners now use `https://hermesagent.com/install.sh` and `install.ps1` (`apps/docs/content/en/getting-started/installation.md:80,87`). A Linux AppImage is a new install path (§8.8).
   - **pip, uv and PyPI installs are explicitly unsupported**: "installs via `pypi` (e.g. `uv tool install hermes-agent`, `pip install hermes-agent`, etc.)" (`website/docs/getting-started/platform-support.md:62`). Brew and AUR are also unsupported (`platform-support.md:60,63`). The Python library guide says Hermes "does not publish a supported wheel or source distribution" (`website/docs/guides/python-library.md:25`).
 - **Supported platforms:**
   - Tier 1: macOS on Apple Silicon; Windows 10/11 on x86_64 and aarch64; Linux and WSL2 on x86_64 and aarch64 ("glibc, systemd, FHS ... likely to work"); Docker (`platform-support.md:13-22`).
   - Tier 2: Nix and Termux (`platform-support.md:26-36`).
   - **No official Linux desktop app is released.** "Linux desktop AppImages are built on canary tags as diagnostic artifacts that no release offers yet" (`platform-support.md:49-50`). On Linux, `hermes desktop` builds the Electron app from the source checkout (`website/docs/user-guide/desktop.md:609`).
+    - **Changed in v1.0:** the v1.0.2 release notes say the release ships "the Linux AppImages (x64 and arm64)". The v1.0.2 docs still say "no download page lists them yet" (`apps/docs/content/en/getting-started/platform-support.md:21`; `apps/docs/content/en/user-guide/desktop.md:12`). See §8.8.
 
 ## 2. Programmatic interfaces
 
@@ -105,17 +116,20 @@ Some options are refused on the gateway-backed classic and one-shot path. These 
   - Replayable conformance vectors: `apps/shared/src/node/control-socket.vectors.json` (`gateway-internals.md:578-580`).
 - **Machine-readable contract:**
   - `apps/shared/src/gateway-contract.openrpc.json` is OpenRPC 1.3.2, title "Hermes TUI/Desktop gateway". It has 263 methods plus `x-canonical-methods`, `x-canonical-namespaces`, `x-server-requests` and `x-notifications`, and is generated from Pydantic models in `tui_gateway/contracts/`.
+    - **Changed in v1.0:** 268 methods, 59 canonical methods, 20 server requests, 80 notifications. Nothing was removed (§8.1).
   - TypeScript types are generated alongside it in `apps/shared/src/gateway-contract.generated.ts` (`tui_gateway/AGENTS.md:46-64`).
-  - The only ready-made client is Node/TypeScript (`@hermes/shared/gateway-client`) (`programmatic-integration.md:41-82`). **There is no Python client.** Budha would have to write its own.
+  - The only ready-made client is Node/TypeScript (`@hermes/shared/gateway-client`) (`programmatic-integration.md:41-82`). **There is no Python client.** Budha would have to write its own. (Still true at v1.0.2, §8.12.)
 - **Which methods actually work on the shared socket:**
   - The docs list 112 methods "served by the gateway", 16 "refused (`-32601`)" and 160 "answered by an older handler". The last group has "no owner decision yet ... treat `-32601` ... as 'not available here'" (`programmatic-integration.md:84-105`).
   - The 16 refused methods include `session.close`, `session.delete`, `session.title`, `session.branch`, `session.compress`, `session.usage` and `session.undo` (`programmatic-integration.md:99`).
   - The OpenRPC `x-canonical-methods` list (53 names) is not the list of methods a client may call (`programmatic-integration.md:88`).
+  - **Changed in v1.0:** the docs lists are now 120 served, 16 refused (the same 16) and 162 older-handler (`apps/docs/content/en/developer-guide/programmatic-integration.md:99-103`). The docs still say "53 names", but the generated file holds 54 at v0.23.3 and 59 at v1.0.2. Count the file, not the prose (§8.1).
 - **Core flow:**
   - `session.create` takes `model`/`provider` overrides and refuses bad pairs with `-32602` (`programmatic-integration.md:115-117`). It also takes `source`/`client` attribution (`programmatic-integration.md:72-80`).
   - `prompt.submit` takes `text`, optional `attachments: [{path, mime}]`, `queued`, `finite` and `unattended` (`tui_gateway/contracts/canonical_sessions.py:249-274`; `gateway-internals.md:103-118`).
   - Other session methods: `session.interrupt`, `session.steer`, `session.resume`, `session.list` (picker mode, cursor paging), `session.transcript` (paged display rows), `session.history` and `session.events.since` (`programmatic-integration.md:101,111`; `canonical_sessions.py:364-376`).
   - Rewind and edit use `prompt.submit` with `truncate_before_row_id` and `confirm_truncate`. A **next-release breaking change** is announced: an unconfirmed deep truncate will be refused with code `4033` (`programmatic-integration.md:119-135`).
+    - **Changed in v1.0 (not made):** six stable releases later, v1.0.2 still only logs it. `DEEP_TRUNCATE_ENFORCED = False` (`tui_gateway/methods_prompt.py:455-458`), and the docs still say "the next release will refuse it" (`apps/docs/content/en/developer-guide/programmatic-integration.md:129`).
 - **Streaming events (`programmatic-integration.md:137-139`; full list in `tui_gateway/contracts/events.py`):**
   - Text: `message.start`, `message.delta`, `message.interim`, `message.complete`.
   - Reasoning: `reasoning.delta`, `thinking.delta`.
@@ -124,6 +138,7 @@ Some options are refused on the gateway-backed classic and one-shot path. These 
 - **Approvals and questions:** these are **server→client JSON-RPC requests**, not events (`programmatic-integration.md:141-154`).
   - Methods: `approval` → `{choice}`, `clarify` → `{answers}`, `sudo`/`secret` → `{value}`, plus vault, connection and desktop bridges.
   - The approval request carries `request_id`, `command` (redacted server-side), `description`, `choices`, `allow_permanent`, `allow_session`, `smart_denied` and `tool_name`. Choices are `once | session | always | deny` (`tui_gateway/contracts/server_requests.py:166-194`).
+    - **Changed in v1.0:** the request can also carry `kind` (`command`, `access` or `network`) with `path`, `access`, `host`, `label` and `risk`, and the answer can carry a deny `reason` (§8.6).
   - **A client must call `client.capabilities {"server_requests": true}` once per connection after `gateway.ready`.** Otherwise every approval is failed (withdrawn) immediately. The docs call this change "breaking for existing WebSocket integrations" (`programmatic-integration.md:152`).
   - A client that reconnects gets still-open prompts back in `open_requests` on `session.resume` and `session.events.since` (`programmatic-integration.md:154`). It gets the in-flight turn back in `inflight` (`programmatic-integration.md:156-158`).
   - The canonical socket also exposes `approval.respond` with `prompt_id`, `choice` and `execution_generation` (`canonical_sessions.py:305-333,373`). That is what the ACP viewer uses (`acp_adapter/gateway_server.py:1215`).
@@ -134,6 +149,7 @@ Some options are refused on the gateway-backed classic and one-shot path. These 
 - **Stability:**
   - Well documented, and the wire is declared in Pydantic and generated. Unknown param keys are rejected (`tui_gateway/AGENTS.md:46-53`).
   - It is also large, changes fast, carries explicit "undecided" method ownership, and has had breaking changes announced in the docs.
+  - **Changed in v1.0:** between v0.23.3 and v1.0.2 the contract changed only by adding things. The one announced breaking change (`4033`) was not made. The protocol is still not declared stable (§8.1).
   - It is the richest surface: tokens, reasoning, tool calls and approvals all stream.
 
 ### 2.3 ACP (Agent Client Protocol)
@@ -163,6 +179,7 @@ Some options are refused on the gateway-backed classic and one-shot path. These 
   - Does not cover Hermes-specific management: cron, skills management, memory, profiles, provider setup UI, usage/cost.
   - Non-text prompt blocks are ignored for request text (`acp-internals.md:200`).
   - The "unstable protocol" flag means parts of ACP used here are pre-1.0 upstream. Inference from the flag name. **Unverified** which exact methods depend on it.
+  - At v1.0.2 the flag, the SDK pin and the method set are unchanged (§8.3).
 
 ### 2.4 OpenAI-compatible HTTP API server
 
@@ -195,6 +212,7 @@ Some options are refused on the gateway-backed classic and one-shot path. These 
 ### 2.6 Other surfaces
 
 - **`hermes serve`:** a headless backend server, default port 9119, the same server as `hermes dashboard`. It prints `HERMES_BACKEND_READY port=<port>` on success, and exits 75 with `BACKEND_PORT_IN_USE` when the port is taken (`cli-commands.md:1972-1980`). The desktop app connects to it for **remote** backends (`desktop.md:636-667`). Locally, Desktop uses the gateway directly (`desktop.md:634`).
+  - **Changed in v1.0:** `hermes serve` and `hermes dashboard` are deprecated, and their chats run in the agent's gateway by default (`dashboard.sessions: gateway`). A remote backend is now "the Hermes gateway running on the remote machine with the Webapp listener enabled" (default port `9120`) (`apps/docs/content/en/reference/cli-commands.md:109-110`; `apps/docs/content/en/user-guide/desktop.md:728-730`; v1.0.0 release notes, "Upgrade notes"). See §8.10.
 - **Messaging gateway adapters** (Telegram, Discord and others): not relevant for a local GUI (`README.md:144-160`).
 - **Machine-readable helper commands:** `hermes config get <key> --json`, `hermes sessions refresh-prompts --json`, `hermes clipboard image --out PATH --json` (`cli-commands.md:1410,1878-1894`; `programmatic-integration.md:280`).
 
@@ -256,11 +274,15 @@ Some options are refused on the gateway-backed classic and one-shot path. These 
   - HTTP: `POST /v1/runs/{id}/approval` (§2.4).
   - CLI one-shot: none, so commands are denied by default (§2.1).
 - **Other questions Hermes asks the user** beyond approvals: `clarify` (multiple-choice questions), `sudo` (password), `secret`, vault unlock and MCP setup (`programmatic-integration.md:143-150`). A GUI needs UI for each, or must reply with error `-32601` so the agent fails fast (`programmatic-integration.md:150`).
+  - A clarify question waits `agent.clarify_timeout`, default 90 s, at both tags (`website/docs/user-guide/configuration.md:3333-3340@caafe53`; `apps/docs/content/en/user-guide/configuration.mdx:3406-3413@750c82d`). A GUI should show that it will time out.
+  - **Changed in v1.0:** the `device.*` server requests are new, and approval requests can now be folder or site requests. See §8.6.
 - **Where tools run:** the default terminal backend is `local`, which runs commands "directly on your machine with no isolation" (`configuration.md:346-353`). Commands run on the **host where the gateway runs**. ACP says "Commands and paths run on the gateway host" (`acp.md:80`). Other backends include Docker, SSH, Modal, Daytona and Vercel (`README.md:29`; `configuration.md:333-345`).
 
 ## 6. Running from inside a Flatpak sandbox
 
 Hermes' docs say nothing about Flatpak as a host for a Hermes client. The only Flatpak references in the repo are about *launching other* Flatpak apps (`hermes_platform/resolver/known_dirs.py:97-99`; `hermes_cli/browser_connect.py:155`). Everything in this section is **inference** from the facts cited, unless marked otherwise.
+
+**Changed since the first draft (project decision, not a Hermes change):** Budha ships on Flathub **without** the `org.freedesktop.Flatpak` talk-name, so it cannot run host commands. Every route below that needs `flatpak-spawn --host` is therefore closed: `hermes gateway attach`, `hermes acp` and `hermes chat`. The routes left are the control socket plus WebSocket, and the HTTP API. At v1.0.2 the docs and code still say nothing about Flatpak (§8.10).
 
 - **Hermes cannot be bundled into Budha's Flatpak in a supported way.**
   - PyPI, pip and uv installs are unsupported (`platform-support.md:62`).
@@ -275,51 +297,182 @@ Hermes' docs say nothing about Flatpak as a host for a Hermes client. The only F
     - From a sandbox, that needs filesystem access to `~/.hermes` and to the runtime-dir location.
     - It is unknown whether the sandbox's view of path, owner and mode checks will match what the gateway expects. **Unverified; needs a test.**
     - The gateway checks the peer uid via `SO_PEERCRED` (`gateway-internals.md:558-562`). Flatpak maps the same uid, so this should pass (**unverified**).
+    - **Changed in v1.0:** a direct `gateway.sock` that still has group or other access (for example on a shared mount that ignores `chmod`) is now replaced by the pointer, if the pointer passes every check (`apps/docs/content/en/developer-guide/gateway-internals.md:578-582`; `gateway/control_socket.py:140-152`). On an ordinary Linux home the socket is still `$HERMES_HOME/gateway.sock`. The pointer and runtime-dir socket are a fallback only (`gateway/control_socket.py:4,63-81`).
   - **Using `hermes gateway attach --json` through `flatpak-spawn --host`** sidesteps the socket-path issues. The cost is one host spawn per connection and reconnect (the 30 s ticket, `gateway-internals.md:620-627`).
   - **ACP over `flatpak-spawn --host hermes acp`** needs only stdio pipes and no network or filesystem permissions. It still needs the Flatpak talk-name permission.
   - **HTTP API** needs only `--share=network`, but the user must enable it and give Budha the bearer key, which lives in the host's `.env` (§2.4).
 - **Gateway lifetime:** a client must cope with the owner being absent, starting, draining or updating (`gateway-internals.md:497-510`). A daemon started by `attach --start` without an installed service exits when idle (`gateway-internals.md:598-601`).
   - `desktop.md:634` says the gateway that Desktop starts via `hermes gateway ensure` "has no idle shutdown". **These two docs read as inconsistent.** Check which applies before relying on it.
+    - Still inconsistent at v1.0.2 (`apps/docs/content/en/user-guide/desktop.md:696`, compared with `apps/docs/content/en/developer-guide/gateway-internals.md:637-641`). **Changed in v1.0:** new installs now run the gateway at login by default (§8.2). That matters more now, because Budha cannot start a gateway itself.
 - **Hermes' own Chromium and computer-use driver** run on the host under the gateway (`installation.md:80-87`). Budha does not need them in its sandbox.
 
 ## 7. Implications for Budha
 
-Recommended integration interfaces, ranked by facts above:
+*Revised 2026-12-12 for v1.0.2 and for Budha's constraints: Flathub, no `org.freedesktop.Flatpak` talk-name (so no host commands), and a 0.1 scope of chat only. That scope is a conversation sidebar, streamed replies with reasoning and tool calls, approve or deny, resuming sessions, and a model picker. Items marked **Changed** reverse or remove something in the 2026-11-21 version.*
 
-1. **`hermes-gateway-v1` over WebSocket, bootstrapped by `hermes gateway attach --json`.**
-   - It is the documented route for "a custom desktop … host" that wants every feature (`programmatic-integration.md:277`).
-   - It streams text, reasoning, tool calls and diffs. It carries approvals, clarify and sudo prompts. It supports multi-client attach, reconnect replay, session list/transcript, and the model catalog.
+Recommended integration interfaces, ranked by the facts above:
+
+1. **`hermes-gateway-v1` over WebSocket, bootstrapped through the local control socket.**
+   - **Changed:** the bootstrap was `hermes gateway attach --json`. That runs a host command, which Budha cannot do. Budha should instead speak the control socket's public verbs itself: `resolve-profile`, then `session-ticket` with `purpose: "interactive"`. Then it dials `ws_url` with `[ws_protocol, ticket_protocol_prefix + ticket]`, from loopback and with no `Origin` header. It mints a new ticket for every connection and reconnect (`apps/docs/content/en/developer-guide/gateway-internals.md:515-621`). The docs name this as the spawn-free path ("without spawning Python", `gateway-internals.md:517-518`).
+   - It is still the documented route for "a custom desktop … host" (`apps/docs/content/en/developer-guide/programmatic-integration.md`, unchanged from §2.2). It covers everything 0.1 needs:
+     - Every method on the gateway's served list (`programmatic-integration.md:101`): `runtime.describe`, `session.create`/`session.resume`, `session.list` (picker, stored scope, cursor), `session.transcript`, `prompt.submit`, `session.interrupt`, `approval.respond`, `clarify.respond`, `model.options` and `command.dispatch`.
+     - `client.capabilities {server_requests: true}`, which is still required (§8.6). It is answered by the older handler, which an interactive ticket reaches (`programmatic-integration.md:86,103`).
+   - What v1.0 changed here: the contract only grew, nothing was removed, and `info.version` is still `"1"` (§8.1). The announced `4033` break has still not happened (§8.1). New installs run a gateway at login by default (§8.2).
    - Risks:
-     - Budha must write its own Python client. The only client is Node.
-     - The surface is large (263 methods in OpenRPC, 160 "undecided").
-     - Breaking changes have been announced in the docs (§2.2), and stable releases arrive every few days.
-     - Flatpak access needs `flatpak-spawn --host` plus network, or socket access to `~/.hermes`.
+     - Budha must write its own Python client. There is still no Python client or SDK (§8.12).
+     - The protocol is **not declared stable**, even at 1.0 (§8.1). Releases still come every few days.
+     - **Budha cannot start or restart a gateway** (**Changed:** this used to be `attach --start`/`--recover`). If no candidate socket answers, no gateway is running (`gateway-internals.md:593-595`), and Budha can only tell the user. The same applies when `install_code_sha` differs from `endpoint.code_sha`: the remedy is `hermes gateway restart` (`gateway-internals.md:547,655-657`), which the user must run. A gateway that `attach` started with no service installed exits when idle (`gateway-internals.md:637-641`). Inference: Budha depends on the user's gateway service.
+     - Sandbox access (**Changed:** no `flatpak-spawn`): `--share=network` for the loopback WebSocket, plus filesystem access to the socket at `$HERMES_HOME/gateway.sock`. For named agents the candidates are `~/.hermes/profiles/<name>`, then the root (`gateway-internals.md:570-595`). The fallback pointer target lives under `$XDG_RUNTIME_DIR` or the temp dir (`gateway/control_socket.py:63-81`). Inference: exposing `~/.hermes` also exposes `.env` and `auth.json` (§4), which Flathub reviewers may question. Whether `connect()` works through a read-only `--filesystem` grant is **Unverified**.
+     - Budha must copy the client-side checks exactly: canonical paths, ownership, modes and the pointer rules (`gateway-internals.md:575-589`). Otherwise the gateway refuses, or Budha trusts a socket it should not.
    - Mitigations from the facts:
-     - Generate Python models from `gateway-contract.openrpc.json`.
-     - Gate on `runtime.describe` capabilities and `/v1/capabilities`-style feature flags.
-     - Treat `-32601` as "not available".
-2. **ACP over `hermes acp` stdio.**
-   - A standard protocol with an existing Python SDK. It covers chat, streaming, tool calls, permissions, and session list/load/resume/fork. It has the simplest sandbox crossing (stdio).
-   - Risks:
-     - No Hermes-specific management (cron, skills, memory, profiles, usage).
-     - Uses `use_unstable_protocol=True`.
-     - Its docs lag its code.
-     - It is itself a gateway client, so it adds a process but no isolation.
-   - A reasonable fallback, or a first milestone.
-3. **HTTP API server.**
-   - Documented, with runs, SSE events, approvals and a sessions REST API. Only `--share=network` is needed.
-   - Risks: off by default, and the user must enable it and hand over the bearer key. It has fewer events than (1).
-   - Best suited if Budha later targets remote Hermes hosts.
-4. **`hermes chat -q --format stream-json`.** Stable and simple, but one-shot with approvals denied. Fit only for a throwaway prototype.
-5. **Python library.** Not viable: it runs in-process, needs a source checkout, and needs Hermes' Python 3.14 environment.
+     - Test the control-socket client against the replayable vectors in `apps/shared/src/node/control-socket.vectors.json` (`gateway-internals.md:619-621`).
+     - Generate Python models from `gateway-contract.openrpc.json`. Ignore unknown result fields, but never send unknown params: the gateway rejects them (`tui_gateway/AGENTS.md:46-53`).
+     - Gate on `runtime.describe` capabilities and on the `client.capabilities` result flags. Treat `-32601` as "not available".
+     - Answer every server request Budha does not implement (`device.*`, `vault.*`, `terminal.read`, …) with `-32601` (§8.6).
+2. **HTTP API server.** (**Changed:** moved up from 3.)
+   - It needs only `--share=network`: no host command and no file access. That makes it the fallback if socket access from the sandbox fails, or if reviewers refuse it, and the natural route for remote hosts later.
+   - Unchanged at v1.0.2 apart from the profile-to-agent wording (§8.5).
+   - Risks: off by default, so the user must turn it on and paste the bearer key into Budha. It has fewer events than (1). The sessions REST API and `/v1/runs` approvals exist (§2.4), but the reasoning stream and the clarify and sudo prompts are thinner than on (1). Whether that is enough for 0.1 is **Unverified**: compare `api-server.md` against the 0.1 spec.
+3. **ACP over `hermes acp` stdio.** **Changed: removed for 0.1** (was 2). It needs Budha to spawn `hermes acp` on the host, which requires the talk-name Budha will not request. At v1.0.2 it is also unchanged: still `use_unstable_protocol=True` on `agent-client-protocol==0.9.0` (§8.3).
+4. **`hermes chat -q --format stream-json`.** **Changed: removed** (it needs a host spawn too). It was only ever fit for a throwaway prototype.
+5. **Python library.** Not viable. It runs in-process, needs a source checkout, and needs Hermes' Python 3.14 environment (still 3.14 only, §8.9).
 
-For config, sessions and skills, use Hermes' interfaces (`hermes config get/set --json`, gateway `config.*`, `session.list`/`session.transcript`, `/v1/skills`) rather than reading `config.yaml`, `.env` or `state.db` directly (§3–4).
+For config, sessions and skills, use Hermes' interfaces (gateway `config.*`, `session.list`/`session.transcript`, `/v1/skills`) rather than reading `config.yaml`, `.env` or `state.db` directly (§3–4). **Changed:** `hermes config get/set --json` is dropped from this list because it is a host command.
+
+**Terminology (new in v1.0):** Hermes' docs now call a profile an "agent", while the wire still says `profile_id`, `--profile` and `resolve-profile` (§8.4). Record which word Budha uses in `GLOSSARY.md`.
 
 **Open questions for the user:**
 
-- Must Budha ship as a Flatpak? If yes, is the `org.freedesktop.Flatpak` talk-name permission (host command execution) acceptable? That decides between ACP stdio and attach plus WebSocket.
-- Should Budha require an existing host install of Hermes (via `install.sh`), or offer to install it? Desktop's model is to "install the Hermes Agent runtime into `HERMES_HOME`" (`desktop.md:634`).
-- How many Hermes-specific features are in scope (cron, skills, memory, profiles, cost/usage, subagents)? That decides whether ACP is enough.
-- Which Hermes versions will Budha support, given 0.x SemVer, releases every few days, and announced wire changes? Pin to stable only?
-- Remote Hermes hosts (`hermes serve` / HTTP API) in scope, or local only?
-- Needs a hands-on test (not done here): whether the control-socket path, ownership and permission checks pass from inside a Flatpak sandbox, and whether `attach --start` from `flatpak-spawn --host` leaves a gateway running that a sandboxed WebSocket client can dial.
+- ~~Must Budha ship as a Flatpak? Is the `org.freedesktop.Flatpak` talk-name acceptable?~~ **Changed: decided.** Flathub, and no talk-name. This rules out ACP, `attach` and the CLI.
+- **Sandbox file access for the control socket (new):** is `--filesystem=~/.hermes` acceptable, given that it also exposes `.env` and `auth.json`? If not, Budha falls back to the HTTP API with a pasted key. The Flatpak manifest is the user's to write.
+- **No gateway running (new):** Budha cannot start one. Should it show instructions (for example "run `hermes gateway install`")? Or is another permission acceptable that could start the user's installed service, such as the systemd user D-Bus API? Whether Hermes' service unit can be started that way, and whether Flathub would accept the permission, is **Unverified**.
+- Should Budha require an existing host install of Hermes, or point users to an installer? Budha cannot install Hermes itself without host commands (inference). v1.0.2 adds a Linux AppImage besides `install.sh` (§8.8).
+- How many Hermes-specific features are in scope after 0.1 (cron, skills, memory, agents, cost/usage, subagents)? That no longer decides ACP versus the gateway, because ACP is out. It still decides how much of the 268-method surface Budha must track.
+- Which Hermes versions will Budha support? Suggestion: a floor of v1.0.x on the stable channel, gated on `runtime.describe` capabilities. The protocol is still not declared stable, and v1.0 → v1.0.2 took three days.
+- Are remote Hermes hosts in scope? At v1.0 a remote backend is the gateway's Webapp listener (§8.10). SSH clients have a documented contract (`gateway-ssh-clients.md`), but it means running commands on the remote host over SSH.
+- Needs a hands-on test (not done here; **changed:** the `attach --start` part is dropped): do the control socket's path, ownership and permission checks pass from inside a Flatpak sandbox, with the grant Budha would request? Can a sandboxed client with `--share=network` reach the gateway's `127.0.0.1` WebSocket?
+
+## 8. Changes in v1.0
+
+*Researched 2026-12-12. Compares tag `v0.23.3` (`caafe53`) with tag `v1.0.2` (`750c82d`). Sources: both trees, the GitHub release notes for v0.23.4, v0.23.5, v0.23.6, v1.0.0, v1.0.1 and v1.0.2, and the docs at both tags. Citations without a commit are at `750c82d`.*
+
+**Release-note caveat.** The v0.23.4–v0.23.6 and v1.0.1 notes are short roll-ups. They say the curated notes ship later (v0.24.0 and v1.1.0) and list items "undocumented here on purpose". The v1.0.0 notes cover everything from v0.23.0, so some of their items predate v0.23.3. One example: "clarify waits 90s, not 1h", although the v0.23.3 docs already say 90 s. Every change below was therefore checked against the two trees, not taken from the notes alone.
+
+### 8.1 `hermes-gateway-v1` (JSON-RPC over WebSocket)
+
+- **Not declared stable.** Nothing in the v1.0.0–v1.0.2 release notes, the docs or `tui_gateway/AGENTS.md` calls the protocol stable or frozen, or promises compatibility. `stable-releases.md` covers only the release process (`apps/docs/content/en/developer-guide/stable-releases.md`). The subprotocol name is still `hermes-gateway-v1` (`programmatic-integration.md:39`). The OpenRPC `info.version` is still `"1"`.
+- **The announced breaking change was not made.** An unconfirmed deep truncate is still allowed and only logged: `DEEP_TRUNCATE_ENFORCED = False`, with the comment "The next release flips this to refuse with 4033" (`tui_gateway/methods_prompt.py:455-458,519-533`). The docs text is unchanged (`programmatic-integration.md:129`). Inference: send `confirm_deep_truncate` anyway (Budha 0.1 has no rewind, so this is moot for now).
+- **The `client.capabilities {server_requests: true}` requirement is unchanged**, and so is its "breaking for existing WebSocket integrations" wording (`programmatic-integration.md:154`).
+- **OpenRPC contract** (`apps/shared/src/gateway-contract.openrpc.json`, counted from the file at both tags):
+
+  | | v0.23.3 | v1.0.2 | Added |
+  |---|---|---|---|
+  | `methods` | 263 | 268 | `client.activity`, `groups.members.update`, `shared_metrics.desktop_connections`, `shared_metrics.desktop_long_frames`, `vault.update` |
+  | `x-canonical-methods` | 54 | 59 | `client.hello`, `inbox.list`, `inbox.read`, `prompt.resume_queue`, `session.worktrees` |
+  | `x-server-requests` | 16 | 20 | `device.authorize`, `device.exec`, `device.cancel`, `device.release` |
+  | `x-notifications` | 79 | 80 | `plugin.card` |
+
+  Nothing was removed from any list. The docs still say "53 names" (`programmatic-integration.md:88`), which was already wrong at v0.23.3.
+- **Docs dispatch lists** (generated): 120 served (was 112), 16 refused (the same 16), 162 older-handler (was 160) (`programmatic-integration.md:97-103`). A new group lists 4 methods that are served only for a session the client holds, plus the `plugin.{plugin_id}.{name}` family (`programmatic-integration.md:95-97,107`).
+- **New, optional handshake `client.hello`.** The client's first frame folds `client.capabilities`, one `session.events.since` per session, and the `open_requests` into one round trip. The connection advertises it with `gateway.ready.resumed_handshake`. A backend without it answers `-32601`, and the client keeps the old sequence on the same socket (`tui_gateway/contracts/canonical_hello.py:1-13,30-88`; `tui_gateway/contracts/events.py:74-80`). Inference: Budha can use the old sequence and add `client.hello` later.
+- **New optional fields that 0.1 can ignore or use:**
+  - `client.capabilities` gained `client` (a self-declared identity `{name, version?, kind?}`) and `device` (`tui_gateway/contracts/liveness.py:99-118`). Its result gained `client_activity` (`liveness.py:134-137`).
+  - The rules for client identity and the `client-identity-v1` and `client-activity-v1` capabilities are in `apps/docs/content/en/developer-guide/gateway-local-sessions.md:32-88`.
+  - `session.interrupt` gained `hold_queue`, and snapshots carry `queue_held` (`tui_gateway/contracts/canonical_sessions.py:174-176,320-323`; `programmatic-integration.md:135`).
+  - `session.create` gained `project_id`, and session info gained `approval_mode` and `terminal_backend` (`canonical_sessions.py:30,132-149`).
+
+### 8.2 `hermes gateway attach --json` and the control socket
+
+- **`attach`:** same flags, the same one-line JSON output (`url`, `protocol`, `protocols`, `ticket`, `endpoint`, `client_code_sha`), the same 30 s single-use ticket and the same exit codes 0 and 2–7 (`apps/docs/content/en/developer-guide/gateway-internals.md:623-692,494-502`). Additions:
+  - Every reply carries `start_context.windows_service_session` (Windows only) (`gateway-internals.md:671-685`).
+  - A new discovery verdict `profile_runs_elsewhere` (state `inaccessible`) means a plugin runs the agent's backend elsewhere (`gateway-internals.md:473-476`).
+  - The v1.0.0 notes list `attach --json` and `hermes gateway tickets` as new ("let your own apps and SSH-tunnel clients connect"). Both already exist at v0.23.3 (§2.2), so that note covers the whole v0.23.0+ window.
+- **Control socket:** still a "public client contract" with the same three public verbs, envelope, `protocol: 1`, error strings and security model (`gateway-internals.md:515-621`). Changes:
+  - The shared-mount rule (§6): `gateway-internals.md:578-582`; `gateway/control_socket.py:140-152`.
+  - `identify` replies can carry `sessions_only` (`gateway/control_socket.py:213-228`).
+- **The gateway is the one chat backend, and it now usually runs from login:**
+  - Setup asks "Run Hermes in the background at login?" with **Yes** as the default (`gateway-internals.md:380-396`).
+  - The installers take `--install-gateway-service` / `--no-gateway-service`. Non-interactive, CI and Docker installs install nothing (`gateway-internals.md:406-414`).
+  - `hermes gateway service-status --json` reports the service state without starting anything (`gateway-internals.md:418-433`).
+  - v1.0.0 notes, "Upgrade notes": "New installs start Hermes at login … Existing installs are unchanged."
+  - Inference: on most new installs a gateway will already be running when Budha opens, which makes a spawn-free client workable. Existing installs may have none.
+
+### 8.3 ACP (`hermes acp`)
+
+- Unchanged in substance. It still runs `acp.run_agent(agent, use_unstable_protocol=True)` (`acp_adapter/entry.py:213`), pins `agent-client-protocol==0.9.0` (`pyproject.toml:471`) and implements the same methods (`acp_adapter/gateway_server.py:140-655`).
+- The only code change is that a permission card now closes when the prompt is answered elsewhere or times out (`acp_adapter/gateway_server.py:1140-1151`).
+- The docs changed only in wording (`apps/docs/content/en/user-guide/features/acp.md`, `apps/docs/content/en/developer-guide/acp-internals.md`).
+- For Budha it is out anyway (§7).
+
+### 8.4 Terminology: "profile" is now "agent" in the docs
+
+- The v1.0.2 docs rename profiles to agents throughout: "An agent is a separate Hermes home directory" (`apps/docs/content/en/user-guide/profiles.md:5-11`; the diffs of `gateway-internals.md`, `api-server.md` and `session-storage.md`).
+- Wire and CLI names keep "profile": `profile_id`, `--profile`/`-p`, `resolve-profile`, `~/.hermes/profiles/<name>/`, and `hermes profile …` (`gateway-internals.md:460-462,520-541`; `apps/docs/content/en/getting-started/installation.md:189`).
+
+### 8.5 HTTP API server
+
+- No change in endpoints, defaults or approval flow. The `api-server.md` diff is the profile-to-agent wording, admonition syntax, and one tightening: `X-Hermes-Session-Key` is honoured only with `API_SERVER_KEY` auth (`apps/docs/content/en/user-guide/features/api-server.md:773`).
+- New in v1.0.1: `gateway.api_port` pins the gateway's **private** listener port, which defaults to ephemeral (`apps/docs/content/en/user-guide/configuration.mdx:3513-3516`). Inference: Budha does not need it, because the control socket returns `ws_url`.
+
+### 8.6 Approval, clarify and sudo prompts
+
+- **Approval requests have kinds.** `kind` is `command` (the default when absent), `access` (a sandbox asks for a folder: `path`, and `access` of `read` or `read_write`) or `network` (a site: `host`, optional `label`). `risk` is one line of context. An `access` request without `path`, or a `network` request without `host`, is invalid (`tui_gateway/contracts/server_requests.py:176-235`).
+  - `ApprovalResult` gained an optional `reason`, used when the user denies an `access` or `network` card (`server_requests.py:229-234`).
+  - The choices are still `once | session | always | deny`. The schema allows extra keys (`server_requests.py:216-218`).
+  - Inference: Budha's approval dialog should show the folder or site for those kinds, not an empty command.
+- **New `device.*` server requests** run commands on the client's own computer ("Execution on this computer"). They are sent **only** to a connection that declared `client.capabilities {device}` (`server_requests.py:412-492`; `liveness.py:115-118`; `apps/docs/content/en/user-guide/features/execution-on-this-computer.md`). Budha should never declare `device`.
+  - The docs disagree on the default: the v1.0.0 notes say "Off by default", while `execution-on-this-computer.md:25-29` says an unset agent is on with "Ask every time". This is a Desktop-app setting, so it does not affect Budha.
+- **Clarify:** `ClarifyRequestParams` gained an optional `owner`, used for plugin `ctx.ask_choice` (`server_requests.py:43-51`). The 90 s default is not new (§5).
+- **sudo:** the `sudo` server request is unchanged (`server_requests.py:248-256`). On the host side the password now reaches only `sudo`, through an askpass helper, on local, SDK and remote backends (v1.0.0 notes, "Terminal and sandboxes").
+- **Policy:** a turn Hermes starts by itself now refuses merges, releases and pushes to `main` (v1.0.0 notes, "Approvals and security"; `apps/docs/content/en/user-guide/security.md:267-277`). The approval floor catches more patterns. Neither changes the wire.
+
+### 8.7 Session list, transcript and model catalog
+
+- `session.list` and `session.transcript` have unchanged contracts (`tui_gateway/contracts/canonical_stored_reads.py` has no diff). v1.0.1 made them faster ("faster session listing and resume reads in the TUI gateway", v1.0.1 notes).
+- Additive fields elsewhere: a stored-session prune by `ids`/`empty` (`tui_gateway/contracts/canonical.py`); `fork_after_row_id`, `prompt_cache_warm_until` and the client label `kind` (`tui_gateway/contracts/sessions.py`); and new `inbox.list`/`inbox.read` and `session.worktrees` methods (§8.1).
+- `session.title` and `session.delete` are still refused on the shared socket (`programmatic-integration.md:99`).
+- **Model catalog:** `model.options` keeps its shape. It gained `ModelCapabilities.context_window` and `reasoning_efforts` (`tui_gateway/contracts/config_free_tier_control.py:536-549`). In `ModelOptionProvider`, `usage_levels` was **replaced** by `usage_multipliers`, `usage_basis`, `usage_basis_name` and `usage_free_models` (`config_free_tier_control.py:608-643`). That is the one removed field I found. It affects only usage-window plans.
+  - The text on the catalog surfaces is unchanged (`programmatic-integration.md:209-230`).
+  - The v1.0.0 notes add a Desktop model picker with "Favorites, sorting and 'Best for' filters" and new default models.
+
+### 8.8 Install methods
+
+- **Linux AppImage released.** The v1.0.2 notes say the release ships "the Linux AppImages (x64 and arm64)". The v1.0.2 docs still say "no download page lists them yet" (`apps/docs/content/en/getting-started/installation.md:18-53`; `platform-support.md:21`).
+  - Requirements: glibc 2.35+ on x86_64, 2.39+ on arm64, and FUSE.
+  - On first launch it unpacks its payload into `~/.local/share/hermes/bundles/<version>-<commit>-<build time>/` and links `~/.local/bin/hermes`. User data stays in `~/.hermes/` (`installation.md:40-49,145`).
+  - Under `--appimage-extract-and-run` the CLI links and the background gateway stop working when the app quits (`installation.md:72`).
+- **`install.sh` is still the Linux installer**, now served from `https://hermesagent.com/install.sh` (`installation.md:80`). The layout is unchanged (`installation.md:142`).
+- **Still unsupported:** PyPI (`pip`/`uv tool install`), brew and the AUR (`platform-support.md:81-85`). The Python library page is byte-identical to v0.23.3 (`apps/docs/content/en/guides/python-library.md`).
+- Desktop bundles no longer include Chromium. It downloads on first use (v1.0.0 notes).
+- Existing installs are moved onto the one host gateway automatically (`hermes gateway migrate --multiplex`, run by `hermes update`; `apps/docs/content/en/reference/cli-commands.md:332`).
+
+### 8.9 Python version and licence
+
+- **Python:** unchanged. `requires-python = ">=3.11,<3.15"`, with the comment "we *only* support 3.14" (`pyproject.toml:6-11`).
+- **Licence:** still MIT (`pyproject.toml:17-18`; `LICENSE:1-21`). `LICENSE:23-32` adds a "Third-Party Credentials and Fork Notice": forks and redistributions "need their own Google Cloud OAuth client and must not reuse Nous Research's Google Cloud OAuth Client ID", and the MIT grant "does not grant permission to reuse Nous Research's registered client credentials".
+  - The GitHub API now reports the licence as `NOASSERTION`. Inference: GitHub's detector no longer matches plain MIT because of the extra text.
+  - Inference: Budha neither bundles nor forks Hermes, so the notice does not bind it. Flathub's licence metadata for Budha is unaffected.
+
+### 8.10 Sandboxes, containers and remote hosts
+
+- **Flatpak:** not mentioned anywhere in the v1.0.2 docs or code, except a plugin manifest `kind: flatpak` for *launching* Flatpak apps (`apps/docs/content/en/developer-guide/plugins/application-declarations.md:62,72`).
+- **Plugin sandboxes:** a plugin can run an agent's whole backend in a sandbox. Folder and site requests from it arrive as `access` and `network` approvals (§8.6; v1.0.0 notes, "Plugins can run a profile's backend in a sandbox").
+- **Docker:** the control socket handles Docker Desktop bind mounts that ignore `chmod` (§8.2).
+- **Remote hosts:**
+  - A remote backend is now the gateway's Webapp listener (`hermes webapp --host … --no-open`, default port `9120`). `hermes serve` (port 9119) is deprecated (`apps/docs/content/en/user-guide/desktop.md:728-730`; `cli-commands.md:109-110`).
+  - Desktop attaches SSH connections to the host's existing gateway (v1.0.0 notes).
+  - The SSH client contract (`apps/docs/content/en/developer-guide/gateway-ssh-clients.md`) changed only in wording.
+  - "Execution on this computer" lets a remote agent act on the Desktop machine through `device.*` (§8.6).
+  - Whether a third-party client may use the Webapp listener's WebSocket, and with which credential, is not documented as a public contract (**Unverified**).
+- **Isolation:** Linux foreground commands now run in their own systemd scope (v1.0.0 notes, "Gateway housekeeping"). Not relevant to the client.
+
+### 8.11 Flatpak-specific facts for Budha (inference from 8.1–8.10)
+
+- Nothing in v1.0 adds or removes a way across the sandbox boundary. The spawn-free path (control socket plus loopback WebSocket) was already public at v0.23.3 and is unchanged at v1.0.2.
+- What changed is that the gateway now usually runs from login (§8.2), so the spawn-free path more often finds a gateway to attach to.
+
+### 8.12 Python client SDK
+
+- **None.** At v1.0.2 the only gateway client is still the Node `@hermes/shared/gateway-client` (`programmatic-integration.md:41-82`).
+- `hermes_agent/` holds only a module-rename compatibility layer (`hermes_agent/__init__.py:1`). `ui-tui/src/sdk/` is a TUI widget SDK. `hermes_cli/gateway_client.py` is internal to the CLI.
+- No docs page mentions a Python client. Budha still writes its own, and the control-socket vectors and the OpenRPC file are its test and model sources.
