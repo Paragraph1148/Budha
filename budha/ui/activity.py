@@ -10,7 +10,7 @@ class Activity(Adw.Bin):
     __gtype_name__ = "BudhaActivity"
 
     stack = Gtk.Template.Child()
-    list = Gtk.Template.Child()
+    rows = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -28,14 +28,14 @@ class Activity(Adw.Bin):
         self._refresh()
 
     def _refresh(self) -> None:
-        self.list.remove_all()
+        self.rows.remove_all()
         turns = self.conversation.turns if self.conversation is not None else []
         turn = turns[-1] if turns else None
         if turn is None or not (turn.reasoning or turn.tool_calls):
             self.stack.set_visible_child_name("empty")
             return
         if turn.reasoning:
-            self.list.append(_row(_("Reasoning"), turn.reasoning, "dialog-information-symbolic"))
+            self.rows.append(_row(_("Reasoning"), turn.reasoning, "dialog-information-symbolic"))
         for call in turn.tool_calls:
             if call.failed:
                 icon = "dialog-error-symbolic"
@@ -46,7 +46,7 @@ class Activity(Adw.Bin):
             detail = call.summary
             if call.result:
                 detail = f"{detail}\n{call.result}" if detail else call.result
-            self.list.append(_row(call.name, detail, icon))
+            self.rows.append(_row(call.name, detail, icon))
         self.stack.set_visible_child_name("activity")
 
 

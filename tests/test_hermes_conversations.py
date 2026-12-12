@@ -671,3 +671,26 @@ def test_a_closed_conversation_is_not_resumed_and_its_events_are_ignored(harness
 
     assert events(harness) == []
     assert not [f for f in harness.transport.sent if f.get("method") == "session.resume"]
+
+
+def test_an_approval_of_a_kind_budha_does_not_know_can_still_be_answered(harness):
+    open_conversation(harness)
+
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": "srq-8",
+            "method": "approval",
+            "params": {
+                "session_id": LIVE,
+                "request_id": "a8",
+                "kind": "teleport",
+                "description": "Something new",
+            },
+        }
+    )
+    harness.scheduler.run()
+
+    approval = events(harness)[0].approval
+    assert approval.kind is ev.ApprovalKind.COMMAND
+    assert approval.description == "Something new"

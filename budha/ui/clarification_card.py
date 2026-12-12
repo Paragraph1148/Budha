@@ -49,6 +49,7 @@ class ClarificationCard(Gtk.Box):
                 )
         else:
             entry = Gtk.Entry(placeholder_text=_("Your answer"))
+            entry.update_property([Gtk.AccessibleProperty.LABEL], [question.text])
             entry.connect("activate", lambda *_: self.on_send())
             box.append(entry)
             self._readers[question.id] = lambda: entry.get_text().strip() or None

@@ -40,7 +40,7 @@ def test_an_open_request_attaches_to_the_running_turn():
     conversation = Conversation.from_opened(opened(running, requests=[approval()]))
 
     assert conversation.running
-    assert conversation.turns[-1].approval == approval()
+    assert conversation.turns[-1].requests == [approval()]
 
 
 def test_a_sent_message_shows_at_once_and_its_start_does_not_duplicate_it():
@@ -123,11 +123,11 @@ def test_approvals_and_clarifications_attach_to_the_running_turn_until_answered(
 
     conversation.apply(ev.ApprovalRequested(approval()))
     conversation.apply(ev.ClarificationRequested(clarification))
-    assert (turn.approval, turn.clarification) == (approval(), clarification)
+    assert turn.requests == [approval(), clarification]
 
     conversation.answered("srq-1")
     conversation.answered("srq-2")
-    assert (turn.approval, turn.clarification) == (None, None)
+    assert turn.requests == []
 
 
 def test_a_withdrawn_request_disappears_and_leaves_a_note():
@@ -137,7 +137,7 @@ def test_a_withdrawn_request_disappears_and_leaves_a_note():
 
     conversation.apply(ev.RequestWithdrawn("srq-1", "timeout"))
 
-    assert turn.approval is None
+    assert turn.requests == []
     assert turn.notes == ["The approval was withdrawn (timeout)."]
 
 
@@ -184,3 +184,24 @@ def test_a_disconnected_observer_hears_nothing_more():
     conversation.add_message("Go")
 
     assert changes == []
+
+
+def test_several_approvals_can_be_open_at_once():
+    conversation = Conversation()
+    turn = conversation.add_message("Go")
+
+    conversation.apply(ev.ApprovalRequested(approval("srq-1")))
+    conversation.apply(ev.ApprovalRequested(approval("srq-2")))
+    conversation.answered("srq-1")
+
+    assert turn.requests == [approval("srq-2")]
+
+
+def test_a_withdrawal_without_a_reason_reads_cleanly():
+    conversation = Conversation()
+    turn = conversation.add_message("Go")
+    conversation.apply(ev.ApprovalRequested(approval()))
+
+    conversation.apply(ev.RequestWithdrawn("srq-1", ""))
+
+    assert turn.notes == ["The approval was withdrawn."]

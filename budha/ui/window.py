@@ -3,7 +3,7 @@ from gettext import gettext as _
 from gi.repository import Adw, Gio, GLib, Gtk
 
 from budha.conversation import Conversation
-from budha.hermes.client import Status
+from budha.hermes.client import Failure, Status
 from budha.hermes.events import ModelChoice, Outcome, TurnFinished
 
 # Imported for their side effect: registering the template types window.ui uses.
@@ -129,6 +129,7 @@ class Window(Adw.ApplicationWindow):
 
     def new_conversation(self) -> None:
         self._opening = None
+        self.composer.set_sensitive(True)
         self._show_conversation(None)
         self.conversation_list.select(None)
         self.content_stack.set_visible_child_name("start")
@@ -148,32 +149,33 @@ class Window(Adw.ApplicationWindow):
             self.hermes.stop_turn(self.conversation.conversation_id)
 
     def _start_conversation(self, text: str) -> None:
-        self.composer.set_running(True)
+        # Show the message at once; the conversation exists in Hermes a moment later.
+        model = self._new_model or self._default_model
+        self._new_model = None  # a pick applies to one new conversation
+        conversation = Conversation(
+            model=model.model if model else "", provider=model.provider if model else ""
+        )
+        self._opening = None
+        self._show_conversation(conversation)
+        self.content_stack.set_visible_child_name("conversation")
+        conversation.add_message(text)
 
         def created(result):
-            if isinstance(result, str):
-                chosen = model or self._default_model
-                conversation = Conversation(
-                    conversation_id=result,
-                    model=chosen.model if chosen else "",
-                    provider=chosen.provider if chosen else "",
-                )
-                self._opening = result
-                self._show_conversation(conversation)
-                self.content_stack.set_visible_child_name("conversation")
-                self._send(conversation, text)
-                # The new conversation goes to the top of the sidebar.
-                self.conversation_list.load(self.hermes.list_conversations, select=result)
-            else:
-                self.composer.set_running(False)
-                self._toast(_("Could not start a conversation: {}").format(result.message))
+            if isinstance(result, Failure):
+                conversation.apply(TurnFinished(Outcome.FAILED, error=result.message))
+                return
+            conversation.conversation_id = result
+            self._submit(conversation, text)
+            # The new conversation goes to the top of the sidebar.
+            self.conversation_list.load(self.hermes.list_conversations, select=result)
 
-        model = self._new_model
         self.hermes.create_conversation(model, created)
 
     def _send(self, conversation: Conversation, text: str) -> None:
         conversation.add_message(text)
+        self._submit(conversation, text)
 
+    def _submit(self, conversation: Conversation, text: str) -> None:
         def sent(failure):
             if failure is not None and conversation.running:
                 conversation.apply(TurnFinished(Outcome.FAILED, error=failure.message))
@@ -183,13 +185,18 @@ class Window(Adw.ApplicationWindow):
     @Gtk.Template.Callback()
     def on_conversation_activated(self, _list, conversation_id: str) -> None:
         self._opening = conversation_id
+        # Nothing is open while loading, so a message typed meanwhile cannot
+        # go to the conversation that was shown before.
+        self._show_conversation(None)
+        self.composer.set_sensitive(False)
         self.content_stack.set_visible_child_name("loading")
         self.split_view.set_show_content(True)
 
         def opened(result):
             if self._opening != conversation_id:
                 return  # the user moved on
-            if not hasattr(result, "turns"):
+            self.composer.set_sensitive(True)
+            if isinstance(result, Failure):
                 self.content_stack.set_visible_child_name("start")
                 self._toast(_("Could not open the conversation: {}").format(result.message))
                 return
@@ -201,11 +208,11 @@ class Window(Adw.ApplicationWindow):
     def _show_conversation(self, conversation: Conversation | None) -> None:
         if self.conversation is not None:
             self.conversation.disconnect(self._conversation_changed)
-            if (
-                conversation is None
-                or conversation.conversation_id != self.conversation.conversation_id
+            leaving = self.conversation.conversation_id
+            if leaving is not None and (
+                conversation is None or conversation.conversation_id != leaving
             ):
-                self.hermes.close_conversation(self.conversation.conversation_id)
+                self.hermes.close_conversation(leaving)
         self.conversation = conversation
         if conversation is not None:
             conversation.connect(self._conversation_changed)
@@ -233,15 +240,18 @@ class Window(Adw.ApplicationWindow):
     # Models
 
     def _models_listed(self, choices) -> None:
-        if not hasattr(choices, "providers"):
-            return  # a Failure: the menu stays hidden
+        if isinstance(choices, Failure):
+            return  # the menu stays hidden
         self._default_model = choices.current
         menu = Gio.Menu()
         self._models = {}
         for p, provider in enumerate(choices.providers):
             section = Gio.Menu()
             # Long catalogues (OpenRouter lists hundreds) are cut to their head.
-            for m, model in enumerate(provider.models[:25]):
+            models = list(provider.models[:25])
+            if choices.current in provider.models and choices.current not in models:
+                models.append(choices.current)  # the current model is always offered
+            for m, model in enumerate(models):
                 key = f"{p}:{m}"
                 self._models[key] = model
                 section.append(model.model, f"win.model::{key}")

@@ -64,7 +64,7 @@
   <releases>
     <release version="0.1.0" date="2026-12-12">
       <description>
-        <p>The first release: a chat window for Hermes Agent on your computer.</p>
+        <p>The first release: a window onto Hermes Agent on your computer.</p>
         <ul>
           <li>Pick up earlier conversations, or start new ones</li>
           <li>Watch reasoning, tool calls and replies as they stream in, and stop a turn</li>
