@@ -37,12 +37,12 @@ What a caller must know:
 - **Concurrency.** Every method returns at once. `done` and both listeners always run on the GLib main context, never re-entrantly inside the call that caused them. ADR 0003 explains the callback style.
 - **Status.** `on_status` receives a `Status`:
   - `CONNECTING`
-  - `CONNECTED`, with the Hermes version
+  - `CONNECTED`
   - `NO_GATEWAY`
   - `NEEDS_UPDATE`, with the reason
   - `RECONNECTING`
 
-  `Hermes` keeps trying to connect on its own until `stop()`. Calls made while not `CONNECTED` fail at once with `Failure("not connected")`.
+  Each status comes with an optional detail text: Hermes' reason for a refusal, or the missing capabilities. A dropped connection shows as `RECONNECTING` for up to 30 seconds before it becomes `NO_GATEWAY`. `Hermes` keeps trying to connect on its own until `stop()`. Calls made while not `CONNECTED` fail at once with `Failure("not connected")`.
 - **Events.** `on_event(conversation_id, event)` reports what happens in a conversation:
   - `TurnStarted`
   - `ReasoningChunk`
@@ -64,7 +64,11 @@ Hidden behind that interface:
 - **`rendezvous`** finds the control socket under `$HERMES_HOME` (or `~/.hermes`) and applies the contract's ownership and mode checks and its pointer-file fallback. It sends `resolve-profile`, then `session-ticket`. It is blocking but local and bounded by timeouts, so it runs on a worker thread. Tests use Hermes' published vectors and a fake socket server.
 - **`rpc`** handles JSON-RPC 2.0 framing: matching request ids, passing on notifications, and answering server requests (`approval` and `clarify` go upward, everything else gets `-32601`).
 - **`translate`** turns protocol frames into glossary events, and transcript or resume rows into `TurnRecord`s. It is pure functions, tested with recorded frames.
-- **`transport`** is the internal seam, with two adapters: `SoupTransport` (libsoup WebSocket, no `Origin` header, checks the selected subprotocol) and `FakeTransport` (scripted frames, for tests). `Hermes` takes an optional transport factory and scheduler. Production uses the defaults, and tests pass fakes. This is the only seam tests replace.
+- **`transport`** is an internal seam, with two adapters: `SoupTransport` (libsoup WebSocket, no `Origin` header, checks the selected subprotocol) and `FakeTransport` (scripted frames, for tests).
+- **`find_gateway`** is the second internal seam. In production it is `rendezvous.find_gateway`; tests pass a stand-in that returns queued results, so they need no socket.
+- **`scheduling`** runs callbacks: on the GLib main context in production, by hand in tests.
+
+`Hermes` takes all three as optional constructor arguments. Production uses the defaults, and tests pass fakes from `tests/fakes.py`.
 - **The handshake:** on `gateway.ready`, Budha calls `client.capabilities {server_requests: true}`, then `runtime.describe`, checks the required capabilities, and reports `CONNECTED`.
 
 ## conversation: GTK-free state

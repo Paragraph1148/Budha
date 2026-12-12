@@ -1,0 +1,215 @@
+"""The Hermes client: Budha's one seam to Hermes (ADR 0001, docs/design/architecture.md)."""
+
+from enum import Enum, auto
+from gettext import gettext as _
+
+from budha.hermes import rendezvous
+from budha.hermes.rpc import METHOD_NOT_FOUND, Failure, RpcConnection
+
+# Capabilities 0.1 relies on, from runtime.describe (docs/spec/0.1.md).
+REQUIRED_CAPABILITIES = (
+    "session-transcript-v1",
+    "session-list-picker-v1",
+    "session-list-cursor-v1",
+)
+
+RETRY_SECONDS = 3  # while no gateway runs
+UPDATE_RETRY_SECONDS = 30  # while Hermes needs updating
+BACKOFF_SECONDS = (1, 2, 4, 8, 15)  # after a dropped connection
+RECONNECT_GRACE_SECONDS = 30  # how long a lost gateway shows as reconnecting
+
+
+class Status(Enum):
+    CONNECTING = auto()
+    CONNECTED = auto()
+    NO_GATEWAY = auto()
+    NEEDS_UPDATE = auto()
+    RECONNECTING = auto()
+
+
+class Hermes:
+    def __init__(
+        self,
+        on_status,
+        on_event,
+        *,
+        home=None,
+        find_gateway=rendezvous.find_gateway,
+        transport_factory=None,
+        scheduler=None,
+    ):
+        if transport_factory is None:
+            from budha.hermes.transport import SoupTransport as transport_factory
+        if scheduler is None:
+            from budha.hermes.scheduling import GLibScheduler
+
+            scheduler = GLibScheduler()
+        self._on_status = on_status
+        self._on_event = on_event
+        self._home = home or rendezvous.default_home()
+        self._find_gateway = find_gateway
+        self._transport_factory = transport_factory
+        self._scheduler = scheduler
+
+        self._running = False
+        self._attempt = 0  # bumps on every connection attempt; stale callbacks check it
+        self._transport = None
+        self._rpc = None
+        self._connected = False
+        self._ever_connected = False
+        self._lost_at = None  # when a working connection dropped
+        self._backoff = 0
+        self._retry = None
+        self._status = None
+
+    # Lifecycle
+
+    def start(self) -> None:
+        self._running = True
+        self._connect()
+
+    def stop(self) -> None:
+        self._running = False
+        self._attempt += 1
+        self._cancel_retry()
+        self._close_transport("stopped")
+
+    # Connecting
+
+    def _connect(self) -> None:
+        self._attempt += 1
+        attempt = self._attempt
+        if self._lost_at is None:
+            self._set_status(Status.CONNECTING)
+        self._scheduler.run_in_thread(
+            lambda: self._find_gateway(self._home), lambda result: self._found(attempt, result)
+        )
+
+    def _found(self, attempt, result) -> None:
+        if not self._running or attempt != self._attempt:
+            return
+        match result:
+            case rendezvous.Grant():
+                self._open(attempt, result)
+            case rendezvous.TooOld():
+                self._needs_update(_("Hermes is older than version 1.0"))
+            case rendezvous.NoGateway():
+                self._unavailable(None)
+            case rendezvous.NotAttachable(message=message) | rendezvous.Refused(error=message):
+                self._unavailable(message)
+
+    def _open(self, attempt, grant) -> None:
+        transport = self._transport_factory()
+        self._transport = transport
+        self._rpc = RpcConnection(transport.send, self._event, self._server_request)
+
+        def if_current(callback):
+            def guarded(*args):
+                if self._running and attempt == self._attempt:
+                    callback(*args)
+
+            return guarded
+
+        transport.open(
+            grant,
+            on_open=lambda: None,  # the gateway speaks first, with gateway.ready
+            on_message=if_current(self._rpc.receive),
+            on_closed=if_current(self._closed),
+        )
+
+    def _handshake(self) -> None:
+        attempt = self._attempt
+
+        def advertised(result):
+            if attempt != self._attempt or isinstance(result, Failure):
+                return self._handshake_failed(result)
+            self._rpc.request("runtime.describe", {}, described)
+
+        def described(result):
+            if attempt != self._attempt or isinstance(result, Failure):
+                return self._handshake_failed(result)
+            missing = [c for c in REQUIRED_CAPABILITIES if c not in result.get("capabilities", [])]
+            if missing:
+                self._needs_update(_("Hermes lacks: {}").format(", ".join(missing)))
+                return
+            self._connected = True
+            self._ever_connected = True
+            self._lost_at = None
+            self._backoff = 0
+            self._set_status(Status.CONNECTED)
+
+        # Without this call the gateway refuses every approval and
+        # clarification for this connection (Hermes' integration guide).
+        self._rpc.request("client.capabilities", {"server_requests": True}, advertised)
+
+    def _handshake_failed(self, result) -> None:
+        if isinstance(result, Failure):
+            self._close_transport(result.message)
+            self._schedule_reconnect()
+
+    def _closed(self, reason) -> None:
+        self._close_transport(reason)
+        if self._ever_connected and self._lost_at is None:
+            self._lost_at = self._scheduler.now()
+        self._schedule_reconnect()
+
+    def _unavailable(self, detail) -> None:
+        if self._lost_at is not None:
+            if self._scheduler.now() - self._lost_at < RECONNECT_GRACE_SECONDS:
+                self._schedule_reconnect()
+                return
+            self._lost_at = None
+        self._backoff = 0
+        self._set_status(Status.NO_GATEWAY, detail)
+        self._retry_in(RETRY_SECONDS)
+
+    def _needs_update(self, reason) -> None:
+        self._close_transport(reason)
+        self._lost_at = None
+        self._set_status(Status.NEEDS_UPDATE, reason)
+        self._retry_in(UPDATE_RETRY_SECONDS)
+
+    def _schedule_reconnect(self) -> None:
+        if self._lost_at is not None:
+            self._set_status(Status.RECONNECTING)
+            delay = BACKOFF_SECONDS[min(self._backoff, len(BACKOFF_SECONDS) - 1)]
+            self._backoff += 1
+        else:
+            delay = RETRY_SECONDS
+        self._retry_in(delay)
+
+    def _retry_in(self, seconds) -> None:
+        self._cancel_retry()
+        if self._running:
+            self._retry = self._scheduler.call_later(seconds, self._connect)
+
+    def _cancel_retry(self) -> None:
+        if self._retry is not None:
+            self._retry.cancel()
+            self._retry = None
+
+    def _close_transport(self, reason) -> None:
+        self._attempt += 1
+        self._connected = False
+        transport, self._transport = self._transport, None
+        rpc, self._rpc = self._rpc, None
+        if transport is not None:
+            transport.close()
+        if rpc is not None:
+            rpc.fail_all(reason)
+
+    def _set_status(self, status, detail=None) -> None:
+        if (status, detail) != self._status:
+            self._status = (status, detail)
+            self._on_status(status, detail)
+
+    # Frames from the gateway
+
+    def _event(self, params) -> None:
+        if params.get("type") == "gateway.ready":
+            self._handshake()
+
+    def _server_request(self, method, params, respond) -> None:
+        # Budha answers only what 0.1 supports (ADR 0005); anything else is
+        # refused at once so the agent fails fast instead of waiting.
+        respond(error=Failure(f"Budha does not support {method}", METHOD_NOT_FOUND))
