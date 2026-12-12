@@ -11,7 +11,7 @@ template $BudhaConversationList: Adw.Bin {
         vexpand: true;
         edge-reached => $on_edge_reached();
 
-        child: Gtk.ListBox list {
+        child: Gtk.ListBox rows {
           selection-mode: single;
           row-activated => $on_row_activated();
 

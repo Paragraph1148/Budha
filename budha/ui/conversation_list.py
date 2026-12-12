@@ -1,7 +1,9 @@
 import datetime
 from gettext import gettext as _
 
-from gi.repository import Adw, GObject, Gtk, Pango
+from gi.repository import Adw, GLib, GObject, Gtk, Pango
+
+from budha.hermes.client import Failure
 
 
 @Gtk.Template(resource_path="/io/github/Paragraph1148/Budha/conversation-list.ui")
@@ -13,7 +15,7 @@ class ConversationList(Adw.Bin):
 
     stack = Gtk.Template.Child()
     scrolled = Gtk.Template.Child()
-    list = Gtk.Template.Child()
+    rows = Gtk.Template.Child()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -23,7 +25,7 @@ class ConversationList(Adw.Bin):
         self._select_when_listed = None
         self._generation = 0  # pages from an earlier load() are dropped
         self._rows: dict[str, _Row] = {}
-        self.list.set_header_func(self._header)
+        self.rows.set_header_func(self._header)
 
     def load(self, load_page, select: str | None = None) -> None:
         """Start over: `load_page(cursor, done)` fetches one ConversationPage.
@@ -36,7 +38,7 @@ class ConversationList(Adw.Bin):
         self._loading = False
         self._next_cursor = None
         self._rows.clear()
-        self.list.remove_all()
+        self.rows.remove_all()
         self._fetch(None)
 
     def __contains__(self, conversation_id: str) -> bool:
@@ -45,9 +47,9 @@ class ConversationList(Adw.Bin):
     def select(self, conversation_id: str | None) -> None:
         row = self._rows.get(conversation_id)
         if row is None:
-            self.list.unselect_all()
+            self.rows.unselect_all()
         else:
-            self.list.select_row(row)
+            self.rows.select_row(row)
 
     def retitle(self, conversation_id: str, title: str) -> None:
         row = self._rows.get(conversation_id)
@@ -65,19 +67,29 @@ class ConversationList(Adw.Bin):
         if generation != self._generation:
             return
         self._loading = False
-        if not hasattr(page, "conversations"):
-            return  # a Failure: the window shows connection problems
+        if isinstance(page, Failure):
+            return  # the window shows connection problems
         for summary in page.conversations:
             if summary.conversation_id in self._rows:
                 continue  # the store changed between pages; keep the first
             row = _Row(summary)
             self._rows[summary.conversation_id] = row
-            self.list.append(row)
+            self.rows.append(row)
         self._next_cursor = page.next_cursor
         self.stack.set_visible_child_name("list" if self._rows else "empty")
         if self._select_when_listed in self._rows:
             self.select(self._select_when_listed)
             self._select_when_listed = None
+        # More pages load when the list is scrolled to its end; a list too
+        # short to scroll would never get there, so fill it first.
+        if self._next_cursor:
+            GLib.idle_add(self._fill)
+
+    def _fill(self) -> bool:
+        adjustment = self.scrolled.get_vadjustment()
+        if self._next_cursor and adjustment.get_upper() <= adjustment.get_page_size():
+            self._fetch(self._next_cursor)
+        return GLib.SOURCE_REMOVE
 
     @Gtk.Template.Callback()
     def on_edge_reached(self, _scrolled, position) -> None:

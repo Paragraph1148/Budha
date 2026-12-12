@@ -1,8 +1,8 @@
 from gettext import gettext as _
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gtk, Pango
 
-from budha.hermes.events import Outcome
+from budha.hermes.events import Approval, Outcome
 from budha.ui.approval_card import ApprovalCard
 from budha.ui.clarification_card import ClarificationCard
 
@@ -55,9 +55,7 @@ class TurnWidget(Gtk.Box):
 
         self._update_cards()
         _show(self.reply, turn.reply)
-        self.spinner.set_visible(
-            turn.running and not turn.reply and turn.approval is None and turn.clarification is None
-        )
+        self.spinner.set_visible(turn.running and not turn.reply and not turn.requests)
         _show(self.error, turn.error or "")
         self.stopped.set_visible(turn.outcome is Outcome.STOPPED)
 
@@ -69,21 +67,18 @@ class TurnWidget(Gtk.Box):
         self._notes_shown = len(turn.notes)
 
     def _update_cards(self) -> None:
-        wanted = {}
-        if self.turn.approval is not None and self._answer_approval is not None:
-            wanted[self.turn.approval.request_id] = self.turn.approval
-        if self.turn.clarification is not None and self._answer_clarification is not None:
-            wanted[self.turn.clarification.request_id] = self.turn.clarification
+        wanted = {request.request_id: request for request in self.turn.requests}
         for request_id in [r for r in self._cards if r not in wanted]:
             self.requests.remove(self._cards.pop(request_id))
         for request_id, request in wanted.items():
-            if request_id not in self._cards:
-                if request is self.turn.approval:
-                    card = ApprovalCard(request, self._answer_approval)
-                else:
-                    card = ClarificationCard(request, self._answer_clarification)
-                self._cards[request_id] = card
-                self.requests.append(card)
+            if request_id in self._cards:
+                continue
+            if isinstance(request, Approval):
+                card = ApprovalCard(request, self._answer_approval)
+            else:
+                card = ClarificationCard(request, self._answer_clarification)
+            self._cards[request_id] = card
+            self.requests.append(card)
 
 
 class _ToolCallRow(Adw.ExpanderRow):
@@ -101,7 +96,7 @@ class _ToolCallRow(Adw.ExpanderRow):
         self._result = Gtk.Label(
             xalign=0,
             wrap=True,
-            wrap_mode=2,
+            wrap_mode=Pango.WrapMode.WORD_CHAR,
             selectable=True,
             margin_top=8,
             margin_bottom=8,

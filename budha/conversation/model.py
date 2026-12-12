@@ -20,8 +20,8 @@ class Turn:
     reply: str = ""
     outcome: ev.Outcome | None = None  # None while running
     error: str | None = None
-    approval: ev.Approval | None = None
-    clarification: ev.Clarification | None = None
+    # Open approvals and clarifications, oldest first; several can be open at once.
+    requests: list[ev.Approval | ev.Clarification] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     started: bool = True  # False for a message sent here that Hermes has not started yet
 
@@ -105,15 +105,16 @@ class Conversation:
                 self._change(lambda t: self._finish_tool_call(t, call_id, result, failed))
             case ev.TurnFinished(outcome=outcome, reply=reply, error=error):
                 self._change(lambda t: self._finish(t, outcome, reply, error))
-            case ev.ApprovalRequested(approval=approval):
-                self._change(lambda t: setattr(t, "approval", approval))
-            case ev.ClarificationRequested(clarification=clarification):
-                self._change(lambda t: setattr(t, "clarification", clarification))
+            case (
+                ev.ApprovalRequested(approval=request)
+                | ev.ClarificationRequested(clarification=request)
+            ):
+                self._change(lambda t: t.requests.append(request))
             case ev.RequestWithdrawn(request_id=request_id, reason=reason):
                 for turn in self.turns:
-                    kind = self._drop_request(turn, request_id)
-                    if kind:
-                        turn.notes.append(self._withdrawn_note(kind, reason))
+                    request = self._drop_request(turn, request_id)
+                    if request is not None:
+                        turn.notes.append(self._withdrawn_note(request, reason))
                         self._notify("turn-changed", turn)
             case ev.Retitled(title=title):
                 self.title = title
@@ -139,11 +140,7 @@ class Conversation:
         self.provider = opened.provider
         self.turns = [Turn.from_record(record) for record in opened.turns]
         if self.turns and self.turns[-1].running:
-            for request in opened.open_requests:
-                if isinstance(request, ev.Approval):
-                    self.turns[-1].approval = request
-                else:
-                    self.turns[-1].clarification = request
+            self.turns[-1].requests = list(opened.open_requests)
 
     def _current(self) -> Turn:
         """The running turn; events that arrive without one start an automatic turn."""
@@ -175,23 +172,26 @@ class Conversation:
         # providers that do not stream, is the only copy.
         if reply and not turn.reply:
             turn.reply = reply
-        turn.approval = turn.clarification = None
+        turn.requests = []
 
     @staticmethod
-    def _drop_request(turn, request_id) -> str | None:
-        if turn.approval is not None and turn.approval.request_id == request_id:
-            turn.approval = None
-            return "approval"
-        if turn.clarification is not None and turn.clarification.request_id == request_id:
-            turn.clarification = None
-            return "clarification"
+    def _drop_request(turn, request_id):
+        """Take the request off the turn; returns it, or None if the turn did not have it."""
+        for request in turn.requests:
+            if request.request_id == request_id:
+                turn.requests.remove(request)
+                return request
         return None
 
     @staticmethod
-    def _withdrawn_note(kind, reason) -> str:
-        if kind == "approval":
-            return _("The approval was withdrawn ({reason}).").format(reason=reason)
-        return _("The question was withdrawn ({reason}).").format(reason=reason)
+    def _withdrawn_note(request, reason) -> str:
+        if isinstance(request, ev.Approval):
+            if reason:
+                return _("The approval was withdrawn ({reason}).").format(reason=reason)
+            return _("The approval was withdrawn.")
+        if reason:
+            return _("The question was withdrawn ({reason}).").format(reason=reason)
+        return _("The question was withdrawn.")
 
     def _notify(self, change, turn=None) -> None:
         for observer in self._observers:

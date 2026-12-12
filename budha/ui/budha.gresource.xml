@@ -8,6 +8,7 @@
     <file preprocess="xml-stripblanks">clarification-card.ui</file>
     <file preprocess="xml-stripblanks">composer.ui</file>
     <file preprocess="xml-stripblanks">conversation-list.ui</file>
+    <file preprocess="xml-stripblanks">shortcuts-dialog.ui</file>
     <file preprocess="xml-stripblanks">transcript.ui</file>
     <file preprocess="xml-stripblanks">turn.ui</file>
     <file preprocess="xml-stripblanks">window.ui</file>

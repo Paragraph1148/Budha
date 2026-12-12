@@ -1,6 +1,7 @@
 data/io.github.Paragraph1148.Budha.desktop.in.in
 data/io.github.Paragraph1148.Budha.metainfo.xml.in.in
 budha/conversation/model.py
+budha/application.py
 budha/hermes/client.py
 budha/ui/activity.blp
 budha/ui/activity.py
@@ -11,6 +12,7 @@ budha/ui/clarification_card.py
 budha/ui/composer.blp
 budha/ui/conversation-list.blp
 budha/ui/conversation_list.py
+budha/ui/shortcuts-dialog.blp
 budha/ui/transcript.blp
 budha/ui/turn.blp
 budha/ui/turn.py

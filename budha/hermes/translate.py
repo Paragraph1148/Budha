@@ -142,7 +142,11 @@ def request_from_frame(frame_id: str, method: str, params: dict):
 
 
 def approval_from_params(frame_id: str, params: dict) -> ev.Approval:
-    kind = ev.ApprovalKind(params.get("kind") or "command")
+    try:
+        kind = ev.ApprovalKind(params.get("kind") or "command")
+    except ValueError:
+        # A kind newer than Budha: still ask, showing Hermes' description.
+        kind = ev.ApprovalKind.COMMAND
     offered = [_CHOICES[c] for c in params.get("choices") or ["once", "deny"] if c in _CHOICES]
     if params.get("allow_permanent") is False:
         offered = [c for c in offered if c is not ev.ApprovalChoice.ALWAYS_ALLOW]
@@ -187,6 +191,8 @@ def event_from_payload(kind: str, payload: dict):
             if display_kind:
                 return ev.TurnStarted(message=payload.get("display_text") or "", automatic=True)
             return ev.TurnStarted(message=payload.get("text"))
+        # reasoning.available is the whole block from providers that do not
+        # stream, so it never follows deltas for the same reasoning.
         case "reasoning.delta" | "reasoning.available" | "thinking.delta":
             return ev.ReasoningChunk(payload.get("text") or "") if payload.get("text") else None
         case "message.delta":

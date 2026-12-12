@@ -21,6 +21,7 @@ blueprints = custom_target(
     'clarification-card.blp',
     'composer.blp',
     'conversation-list.blp',
+    'shortcuts-dialog.blp',
     'transcript.blp',
     'turn.blp',
     'window.blp',

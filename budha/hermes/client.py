@@ -8,6 +8,8 @@ from budha.hermes import events as ev
 from budha.hermes import rendezvous, translate
 from budha.hermes.rpc import METHOD_NOT_FOUND, Failure, RpcConnection
 
+__all__ = ["Failure", "Hermes", "Status"]
+
 # Capabilities 0.1 relies on, from runtime.describe (docs/spec/0.1.md).
 REQUIRED_CAPABILITIES = (
     "session-transcript-v1",
@@ -478,7 +480,11 @@ class Hermes:
             return
         # Budha answers only what 0.1 supports (ADR 0005); anything else is
         # refused at once so the agent fails fast instead of waiting.
-        respond(error=Failure(f"Budha does not support {method}", METHOD_NOT_FOUND))
+        respond(
+            error=Failure(
+                _("Budha does not support {method}").format(method=method), METHOD_NOT_FOUND
+            )
+        )
 
 
 def _map(result, convert):

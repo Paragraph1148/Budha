@@ -1,0 +1,54 @@
+using Gtk 4.0;
+using Adw 1;
+
+// Loaded by Adw.Application from the resource base path, which also adds the
+// app.shortcuts action and Ctrl+? for it.
+Adw.ShortcutsDialog shortcuts_dialog {
+  Adw.ShortcutsSection {
+    title: _("General");
+
+    Adw.ShortcutsItem {
+      title: _("New Conversation");
+      accelerator: "<Control>n";
+    }
+
+    Adw.ShortcutsItem {
+      title: _("Show Activity");
+      accelerator: "F9";
+    }
+
+    Adw.ShortcutsItem {
+      title: _("Keyboard Shortcuts");
+      accelerator: "<Control>question";
+    }
+
+    Adw.ShortcutsItem {
+      title: _("Close Window");
+      accelerator: "<Control>w";
+    }
+
+    Adw.ShortcutsItem {
+      title: _("Quit");
+      accelerator: "<Control>q";
+    }
+  }
+
+  Adw.ShortcutsSection {
+    title: _("Composing");
+
+    Adw.ShortcutsItem {
+      title: _("Send Message");
+      accelerator: "Return";
+    }
+
+    Adw.ShortcutsItem {
+      title: _("New Line");
+      accelerator: "<Shift>Return";
+    }
+
+    Adw.ShortcutsItem {
+      title: _("Stop the Turn");
+      accelerator: "Escape";
+    }
+  }
+}
