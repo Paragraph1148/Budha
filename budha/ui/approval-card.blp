@@ -1,0 +1,50 @@
+using Gtk 4.0;
+
+template $BudhaApprovalCard: Gtk.Box {
+  orientation: vertical;
+  spacing: 10;
+
+  styles [
+    "card",
+    "request-card",
+  ]
+
+  Gtk.Label heading {
+    xalign: 0;
+    wrap: true;
+
+    styles [
+      "heading",
+    ]
+  }
+
+  Gtk.Label subject {
+    xalign: 0;
+    wrap: true;
+    wrap-mode: word_char;
+    selectable: true;
+
+    styles [
+      "monospace",
+    ]
+  }
+
+  Gtk.Label description {
+    xalign: 0;
+    wrap: true;
+    visible: false;
+
+    styles [
+      "dim-label",
+    ]
+  }
+
+  Gtk.FlowBox buttons {
+    selection-mode: none;
+    homogeneous: false;
+    column-spacing: 6;
+    row-spacing: 6;
+    max-children-per-line: 4;
+    halign: end;
+  }
+}

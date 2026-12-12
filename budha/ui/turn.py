@@ -3,6 +3,8 @@ from gettext import gettext as _
 from gi.repository import Adw, Gtk
 
 from budha.hermes.events import Outcome
+from budha.ui.approval_card import ApprovalCard
+from budha.ui.clarification_card import ClarificationCard
 
 
 @Gtk.Template(resource_path="/io/github/Paragraph1148/Budha/turn.ui")
@@ -23,10 +25,15 @@ class TurnWidget(Gtk.Box):
     stopped = Gtk.Template.Child()
     notes = Gtk.Template.Child()
 
-    def __init__(self, turn, **kwargs):
+    def __init__(self, turn, answer_approval=None, answer_clarification=None, **kwargs):
+        """`answer_approval(approval, choice)` and `answer_clarification(clarification,
+        answers)` are called when the user answers a card in this turn."""
         super().__init__(**kwargs)
         self.turn = turn
+        self._answer_approval = answer_approval
+        self._answer_clarification = answer_clarification
         self._tool_rows: dict[str, _ToolCallRow] = {}
+        self._cards: dict[str, Gtk.Widget] = {}  # by request id
         self._notes_shown = 0
         self.update()
 
@@ -46,6 +53,7 @@ class TurnWidget(Gtk.Box):
             row.update(call)
         self.tool_calls.set_visible(bool(turn.tool_calls))
 
+        self._update_cards()
         _show(self.reply, turn.reply)
         self.spinner.set_visible(
             turn.running and not turn.reply and turn.approval is None and turn.clarification is None
@@ -59,6 +67,23 @@ class TurnWidget(Gtk.Box):
             label.add_css_class("caption")
             self.notes.append(label)
         self._notes_shown = len(turn.notes)
+
+    def _update_cards(self) -> None:
+        wanted = {}
+        if self.turn.approval is not None and self._answer_approval is not None:
+            wanted[self.turn.approval.request_id] = self.turn.approval
+        if self.turn.clarification is not None and self._answer_clarification is not None:
+            wanted[self.turn.clarification.request_id] = self.turn.clarification
+        for request_id in [r for r in self._cards if r not in wanted]:
+            self.requests.remove(self._cards.pop(request_id))
+        for request_id, request in wanted.items():
+            if request_id not in self._cards:
+                if request is self.turn.approval:
+                    card = ApprovalCard(request, self._answer_approval)
+                else:
+                    card = ClarificationCard(request, self._answer_clarification)
+                self._cards[request_id] = card
+                self.requests.append(card)
 
 
 class _ToolCallRow(Adw.ExpanderRow):

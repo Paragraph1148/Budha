@@ -1,4 +1,4 @@
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, GLib, Gtk
 
 from budha.ui.turn import TurnWidget
 
@@ -20,6 +20,8 @@ class Transcript(Adw.Bin):
         # Follow new content while the view is at the bottom; stop following
         # once the user scrolls up to read.
         self._following = True
+        self._height = 0.0
+        self._scroll_pending = False
         adjustment = self.scrolled.get_vadjustment()
         adjustment.connect("changed", self._size_changed)
         adjustment.connect("value-changed", self._scrolled)
@@ -60,9 +62,24 @@ class Transcript(Adw.Bin):
             self._rebuild()
 
     def _size_changed(self, adjustment) -> None:
+        self._height = adjustment.get_upper()
+        if self._following and not self._scroll_pending:
+            # This runs during size allocation, where a new value would not
+            # move the content until the next layout; scroll right after it.
+            self._scroll_pending = True
+            GLib.idle_add(self._scroll_to_end)
+
+    def _scroll_to_end(self) -> bool:
+        self._scroll_pending = False
         if self._following:
+            adjustment = self.scrolled.get_vadjustment()
             adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
+        return GLib.SOURCE_REMOVE
 
     def _scrolled(self, adjustment) -> None:
+        # Layout also moves the value while the content grows; only a move at
+        # an unchanged height is the user scrolling.
+        if adjustment.get_upper() != self._height:
+            return
         bottom = adjustment.get_upper() - adjustment.get_page_size()
         self._following = adjustment.get_value() >= bottom - 48
