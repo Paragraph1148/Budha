@@ -101,6 +101,10 @@ template $BudhaWindow: Adw.ApplicationWindow {
                 icon-name: "list-add-symbolic";
                 tooltip-text: _("New Conversation");
                 action-name: "win.new-conversation";
+
+                accessibility {
+                  label: _("New Conversation");
+                }
               }
 
               [end]
@@ -109,6 +113,10 @@ template $BudhaWindow: Adw.ApplicationWindow {
                 menu-model: primary_menu;
                 primary: true;
                 tooltip-text: _("Main Menu");
+
+                accessibility {
+                  label: _("Main Menu");
+                }
               }
             }
 
@@ -133,6 +141,10 @@ template $BudhaWindow: Adw.ApplicationWindow {
                 icon-name: "sidebar-show-right-symbolic";
                 tooltip-text: _("Activity");
                 active: bind activity_split.show-sidebar bidirectional;
+
+                accessibility {
+                  label: _("Activity");
+                }
               }
 
               [end]

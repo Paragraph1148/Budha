@@ -3,6 +3,7 @@
 Run through tools/snapshot, which provides a headless compositor.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -32,6 +33,8 @@ SCENES = (
         "clarification",
         "reconnecting",
         "activity",
+        "about",
+        "shortcuts",
         "no-gateway",
         "needs-update",
         "narrow",
@@ -55,10 +58,12 @@ def run_scene(scene):
         scene, Status.CONNECTED
     )
     detail = "Hermes lacks: session-list-cursor-v1" if scene == "needs-update" else None
+    # BUDHA_PROFILE=default renders release-style screenshots (no striped header bar).
+    release = os.environ.get("BUDHA_PROFILE") == "default"
     app = Application(
-        "io.github.Paragraph1148.Budha.Devel",
-        "0.0.0",
-        "development",
+        "io.github.Paragraph1148.Budha" if release else "io.github.Paragraph1148.Budha.Devel",
+        "0.1.0",
+        "default" if release else "development",
         make_hermes=lambda **kw: FakeHermes(status=status, detail=detail, **kw),
     )
     app.set_flags(Gio.ApplicationFlags.NON_UNIQUE)
@@ -90,6 +95,9 @@ def run_scene(scene):
             else:
                 window.hermes.request("c1", fake_hermes.CLARIFICATION)
             yield 300
+        if scene in ("about", "shortcuts"):
+            app.activate_action(scene, None)
+            yield 700
         if scene == "activity":
             window.activity_split.set_show_sidebar(True)
             window.hermes.hold_turn = True

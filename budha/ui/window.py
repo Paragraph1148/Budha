@@ -64,6 +64,12 @@ class Window(Adw.ApplicationWindow):
         )
         self._add_action("new-conversation", self.new_conversation)
         self._add_action("retry", lambda: self.hermes.retry())
+        self._add_action(
+            "toggle-activity",
+            lambda: self.activity_split.set_show_sidebar(
+                not self.activity_split.get_show_sidebar()
+            ),
+        )
 
         # The model menu: a radio action whose state is a key into _models.
         self._models = {}  # key -> ModelChoice

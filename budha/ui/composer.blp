@@ -53,6 +53,10 @@ template $BudhaComposer: Adw.Bin {
             sensitive: false;
             clicked => $on_send();
 
+            accessibility {
+              label: _("Send");
+            }
+
             styles [
               "circular",
               "suggested-action",
@@ -67,6 +71,10 @@ template $BudhaComposer: Adw.Bin {
             icon-name: "media-playback-stop-symbolic";
             tooltip-text: _("Stop");
             clicked => $on_stop();
+
+            accessibility {
+              label: _("Stop");
+            }
 
             styles [
               "circular",

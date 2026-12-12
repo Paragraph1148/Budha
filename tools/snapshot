@@ -8,11 +8,14 @@ scenes=${2:-}
 tools/sdk meson compile -C _build >/dev/null
 # The window reads its GSettings schema; compile it where the snapshot finds it.
 tools/sdk glib-compile-schemas _build/data
+# The release profile needs the release schema id; compile both.
+sed 's/io.github.Paragraph1148.Budha.Devel/io.github.Paragraph1148.Budha/; s|/io/github/Paragraph1148/Budha/Devel/|/io/github/Paragraph1148/Budha/|' _build/data/io.github.Paragraph1148.Budha.Devel.gschema.xml > _build/data/io.github.Paragraph1148.Budha.gschema.xml
+tools/sdk glib-compile-schemas _build/data
 display=budha-snapshot-$$
 dbus-run-session -- sh -c "
 	mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 --wayland-display $display >/dev/null 2>&1 &
 	compositor=\$!
 	sleep 2
-	WAYLAND_DISPLAY=$display GTK_A11Y=none GSETTINGS_SCHEMA_DIR=_build/data GSETTINGS_BACKEND=memory timeout -k 5 60 tools/sdk python3 tests/ui/snapshot.py '$out' $scenes
+	WAYLAND_DISPLAY=$display GTK_A11Y=none GSETTINGS_SCHEMA_DIR=_build/data GSETTINGS_BACKEND=memory BUDHA_PROFILE=${BUDHA_PROFILE:-development} timeout -k 5 60 tools/sdk python3 tests/ui/snapshot.py '$out' $scenes
 	kill \$compositor
 "

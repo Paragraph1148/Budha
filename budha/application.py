@@ -1,4 +1,6 @@
-from gi.repository import Adw, Gio
+from gettext import gettext as _
+
+from gi.repository import Adw, Gio, Gtk
 
 from budha.hermes.client import Hermes
 from budha.ui.window import Window
@@ -19,6 +21,12 @@ class Application(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        self._add_action("about", self._show_about)
+        self._add_action("quit", self.quit)
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+        self.set_accels_for_action("window.close", ["<Control>w"])
+        self.set_accels_for_action("win.new-conversation", ["<Control>n"])
+        self.set_accels_for_action("win.toggle-activity", ["F9"])
         self.hermes = self._make_hermes(
             on_status=self._status_changed, on_event=self._event, client_version=self.version
         )
@@ -36,6 +44,26 @@ class Application(Adw.Application):
         if self.hermes is not None:
             self.hermes.stop()
         Adw.Application.do_shutdown(self)
+
+    def _add_action(self, name, callback):
+        action = Gio.SimpleAction(name=name)
+        action.connect("activate", lambda *_args: callback())
+        self.add_action(action)
+
+    def _show_about(self):
+        about = Adw.AboutDialog(
+            application_name="Budha",
+            application_icon=self.get_application_id(),
+            version=self.version,
+            developer_name="Paragraph1148",
+            license_type=Gtk.License.GPL_3_0,
+            website="https://github.com/Paragraph1148/Budha",
+            issue_url="https://github.com/Paragraph1148/Budha/issues",
+            comments=_("A window onto Hermes Agent, the agent by Nous Research"),
+        )
+        # Budha's code is written by Claude and that is disclosed (CLAUDE.md).
+        about.add_credit_section(_("Code written with"), ["Claude by Anthropic https://claude.ai"])
+        about.present(self.get_active_window())
 
     def _status_changed(self, status, detail=None):
         self._status = (status, detail)

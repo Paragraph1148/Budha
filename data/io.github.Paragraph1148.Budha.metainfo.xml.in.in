@@ -46,10 +46,33 @@
     <color type="primary" scheme_preference="dark">#3d2a66</color>
   </branding>
 
+  <screenshots>
+    <screenshot type="default">
+      <caption>A conversation with Hermes</caption>
+      <image>https://raw.githubusercontent.com/Paragraph1148/Budha/v0.1.0/data/screenshots/conversation.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Deciding whether a command may run</caption>
+      <image>https://raw.githubusercontent.com/Paragraph1148/Budha/v0.1.0/data/screenshots/approval.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Following the agent’s reasoning and tool calls</caption>
+      <image>https://raw.githubusercontent.com/Paragraph1148/Budha/v0.1.0/data/screenshots/activity.png</image>
+    </screenshot>
+  </screenshots>
+
   <releases>
-    <release version="0.0.0" date="2026-12-12">
+    <release version="0.1.0" date="2026-12-12">
       <description>
-        <p>Development snapshot.</p>
+        <p>The first release: a chat window for Hermes Agent on your computer.</p>
+        <ul>
+          <li>Pick up earlier conversations, or start new ones</li>
+          <li>Watch reasoning, tool calls and replies as they stream in, and stop a turn</li>
+          <li>Allow or deny commands, folder access and network access</li>
+          <li>Answer the agent’s questions</li>
+          <li>Choose the model for each conversation</li>
+          <li>An optional Activity pane for the latest turn</li>
+        </ul>
       </description>
     </release>
   </releases>
