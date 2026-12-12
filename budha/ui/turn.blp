@@ -1,0 +1,104 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $BudhaTurn: Gtk.Box {
+  orientation: vertical;
+  spacing: 10;
+
+  Gtk.Label message {
+    halign: end;
+    xalign: 0;
+    wrap: true;
+    wrap-mode: word_char;
+    selectable: true;
+    margin-start: 48;
+
+    styles [
+      "card",
+      "message-bubble",
+    ]
+  }
+
+  Gtk.Label automatic_message {
+    halign: center;
+    wrap: true;
+    justify: center;
+    visible: false;
+
+    styles [
+      "dim-label",
+      "caption",
+    ]
+  }
+
+  Gtk.Expander reasoning {
+    label: _("Reasoning");
+    visible: false;
+
+    child: Gtk.Label reasoning_text {
+      xalign: 0;
+      wrap: true;
+      wrap-mode: word_char;
+      selectable: true;
+      margin-top: 6;
+
+      styles [
+        "dim-label",
+      ]
+    };
+  }
+
+  Gtk.ListBox tool_calls {
+    selection-mode: none;
+    visible: false;
+
+    styles [
+      "boxed-list",
+    ]
+  }
+
+  Gtk.Label reply {
+    xalign: 0;
+    wrap: true;
+    wrap-mode: word_char;
+    selectable: true;
+    visible: false;
+  }
+
+  Gtk.Box requests {
+    orientation: vertical;
+    spacing: 10;
+  }
+
+  Adw.Spinner spinner {
+    halign: start;
+    visible: false;
+  }
+
+  Gtk.Label error {
+    xalign: 0;
+    wrap: true;
+    selectable: true;
+    visible: false;
+
+    styles [
+      "error",
+    ]
+  }
+
+  Gtk.Label stopped {
+    xalign: 0;
+    label: _("Stopped");
+    visible: false;
+
+    styles [
+      "dim-label",
+      "caption",
+    ]
+  }
+
+  Gtk.Box notes {
+    orientation: vertical;
+    spacing: 4;
+  }
+}

@@ -167,3 +167,24 @@ def test_a_drop_during_the_handshake_retries(harness):
     harness.scheduler.advance(5)
 
     assert len(harness.transports) == 2
+
+
+def test_retry_tries_again_at_once_instead_of_waiting():
+    harness = Harness(rendezvous.NoGateway(), GRANT)
+    harness.hermes.start()
+    harness.scheduler.run()
+
+    harness.hermes.retry()
+    harness.scheduler.run()
+
+    assert harness.gateways.calls == 2
+    assert harness.transports
+
+
+def test_retry_does_nothing_while_connected(harness):
+    harness.connect()
+
+    harness.hermes.retry()
+    harness.scheduler.run()
+
+    assert harness.gateways.calls == 1

@@ -172,3 +172,15 @@ def test_a_resync_replaces_everything():
 
     assert [t.reply for t in conversation.turns] == ["Done"]
     assert recorder.changes == [("reset", None)]
+
+
+def test_a_disconnected_observer_hears_nothing_more():
+    conversation = Conversation()
+    changes = []
+    observer = lambda change, turn=None: changes.append(change)  # noqa: E731
+    conversation.connect(observer)
+
+    conversation.disconnect(observer)
+    conversation.add_message("Go")
+
+    assert changes == []

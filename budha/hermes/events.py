@@ -78,6 +78,22 @@ class Clarification:
     questions: tuple[Question, ...]
 
 
+@dataclass(frozen=True)
+class ConversationSummary:
+    """A stored conversation as the sidebar lists it."""
+
+    conversation_id: str
+    title: str
+    preview: str  # the start of its first message
+    last_active: float  # seconds since the epoch
+
+
+@dataclass(frozen=True)
+class ConversationPage:
+    conversations: tuple[ConversationSummary, ...]
+    next_cursor: str | None  # None when there are no more
+
+
 @dataclass
 class OpenedConversation:
     conversation_id: str
