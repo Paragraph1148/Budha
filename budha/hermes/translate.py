@@ -106,9 +106,30 @@ def opened_from_resume(conversation_id: str, result: dict) -> ev.OpenedConversat
         conversation_id=conversation_id,
         title=info.get("title") or "",
         model=info.get("model") or "",
+        provider=info.get("provider") or "",
         turns=turns,
         open_requests=open_requests,
     )
+
+
+def models_from_options(result: dict) -> ev.ModelChoices:
+    providers = []
+    for provider in result.get("providers") or []:
+        # Providers without credentials cannot run a turn; Hermes sets this
+        # up from the terminal (`hermes model`), not from a chat client.
+        if provider.get("authenticated") is False or not provider.get("models"):
+            continue
+        slug = provider["slug"]
+        providers.append(
+            ev.ProviderModels(
+                name=provider.get("name") or slug,
+                models=tuple(ev.ModelChoice(slug, model) for model in provider["models"]),
+            )
+        )
+    current = None
+    if result.get("model") and result.get("provider"):
+        current = ev.ModelChoice(result["provider"], result["model"])
+    return ev.ModelChoices(current=current, providers=tuple(providers))
 
 
 def request_from_frame(frame_id: str, method: str, params: dict):

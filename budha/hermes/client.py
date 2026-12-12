@@ -212,6 +212,30 @@ class Hermes:
         if session_id is not None:
             self._call("session.interrupt", {"session_id": session_id}, lambda result: None)
 
+    def list_models(self, done) -> None:
+        """The models Hermes can use: done(ModelChoices | Failure)."""
+        self._call(
+            "model.options", {}, lambda result: done(_map(result, translate.models_from_options))
+        )
+
+    def choose_model(self, conversation_id: str, model, done) -> None:
+        """Switch an open conversation to `model` from its next turn: done(None | Failure)."""
+        session_id = self._stored_to_live.get(conversation_id)
+        if session_id is None:
+            self._scheduler.call_soon(done, Failure(_("the conversation is not open")))
+            return
+        # --session keeps the switch to this conversation, whatever Hermes'
+        # persist_switch_by_default says (Hermes' slash-command reference).
+        self._call(
+            "command.dispatch",
+            {
+                "name": "model",
+                "arg": f"{model.provider}:{model.model} --session",
+                "session_id": session_id,
+            },
+            lambda result: done(result if isinstance(result, Failure) else None),
+        )
+
     def answer_approval(self, approval: ev.Approval, choice: ev.ApprovalChoice) -> None:
         self._answer(approval.request_id, {"choice": choice.value})
 

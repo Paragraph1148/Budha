@@ -1,10 +1,10 @@
 from gettext import gettext as _
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from budha.conversation import Conversation
 from budha.hermes.client import Status
-from budha.hermes.events import Outcome, TurnFinished
+from budha.hermes.events import ModelChoice, Outcome, TurnFinished
 
 # Imported for their side effect: registering the template types window.ui uses.
 from budha.ui.composer import Composer  # noqa: F401
@@ -29,6 +29,7 @@ class Window(Adw.ApplicationWindow):
     reconnecting_banner = Gtk.Template.Child()
     content_stack = Gtk.Template.Child()
     composer = Gtk.Template.Child()
+    model_button = Gtk.Template.Child()
     transcript = Gtk.Template.Child()
 
     def __init__(self, hermes, **kwargs):
@@ -53,6 +54,16 @@ class Window(Adw.ApplicationWindow):
         self._add_action("new-conversation", self.new_conversation)
         self._add_action("retry", lambda: self.hermes.retry())
 
+        # The model menu: a radio action whose state is a key into _models.
+        self._models = {}  # key -> ModelChoice
+        self._default_model = None  # Hermes' current model, for new conversations
+        self._new_model = None  # the user's pick for a conversation not created yet
+        self._model_action = Gio.SimpleAction.new_stateful(
+            "model", GLib.VariantType.new("s"), GLib.Variant("s", "")
+        )
+        self._model_action.connect("activate", self._model_chosen)
+        self.add_action(self._model_action)
+
     def _add_action(self, name, callback) -> None:
         action = Gio.SimpleAction(name=name)
         action.connect("activate", lambda *_: callback())
@@ -70,6 +81,7 @@ class Window(Adw.ApplicationWindow):
             if not self._listed:
                 self._listed = True
                 self.conversation_list.load(self.hermes.list_conversations)
+                self.hermes.list_models(self._models_listed)
         elif status is Status.NO_GATEWAY:
             self._show_problem(
                 _("Hermes Isn’t Running"),
@@ -123,7 +135,12 @@ class Window(Adw.ApplicationWindow):
 
         def created(result):
             if isinstance(result, str):
-                conversation = Conversation(conversation_id=result)
+                chosen = model or self._default_model
+                conversation = Conversation(
+                    conversation_id=result,
+                    model=chosen.model if chosen else "",
+                    provider=chosen.provider if chosen else "",
+                )
                 self._opening = result
                 self._show_conversation(conversation)
                 self.content_stack.set_visible_child_name("conversation")
@@ -134,7 +151,8 @@ class Window(Adw.ApplicationWindow):
                 self.composer.set_running(False)
                 self._toast(_("Could not start a conversation: {}").format(result.message))
 
-        self.hermes.create_conversation(None, created)
+        model = self._new_model
+        self.hermes.create_conversation(model, created)
 
     def _send(self, conversation: Conversation, text: str) -> None:
         conversation.add_message(text)
@@ -189,7 +207,60 @@ class Window(Adw.ApplicationWindow):
                 self.conversation.conversation_id, self.conversation.title
             )
 
+    # Models
+
+    def _models_listed(self, choices) -> None:
+        if not hasattr(choices, "providers"):
+            return  # a Failure: the menu stays hidden
+        self._default_model = choices.current
+        menu = Gio.Menu()
+        self._models = {}
+        for p, provider in enumerate(choices.providers):
+            section = Gio.Menu()
+            # Long catalogues (OpenRouter lists hundreds) are cut to their head.
+            for m, model in enumerate(provider.models[:25]):
+                key = f"{p}:{m}"
+                self._models[key] = model
+                section.append(model.model, f"win.model::{key}")
+            menu.append_section(provider.name, section)
+        self.model_button.set_menu_model(menu)
+        self.model_button.set_visible(bool(self._models))
+        self._update_model_button()
+
+    def _model_chosen(self, action, target) -> None:
+        model = self._models.get(target.get_string())
+        if model is None:
+            return
+        conversation = self.conversation
+        if conversation is None:
+            self._new_model = model
+            self._update_model_button()
+            return
+
+        def switched(failure):
+            if failure is not None:
+                self._toast(_("Could not switch the model: {}").format(failure.message))
+                return
+            conversation.model, conversation.provider = model.model, model.provider
+            self._update_model_button()
+
+        self.hermes.choose_model(conversation.conversation_id, model, switched)
+
+    def _current_model(self):
+        if self.conversation is not None:
+            if not self.conversation.model:
+                return None
+            return ModelChoice(self.conversation.provider, self.conversation.model)
+        return self._new_model or self._default_model
+
+    def _update_model_button(self) -> None:
+        current = self._current_model()
+        self.model_button.set_label(current.model if current else _("Model"))
+        key = next((k for k, m in self._models.items() if m == current), "")
+        self._model_action.set_state(GLib.Variant("s", key))
+
     def _update_title(self) -> None:
+        self._update_model_button()
         conversation = self.conversation
         if conversation is None:
             self.window_title.set_title(_("New Conversation") if self._opening is None else "Budha")
@@ -199,7 +270,7 @@ class Window(Adw.ApplicationWindow):
         first = next((t.message for t in conversation.turns if t.message and not t.automatic), "")
         title = conversation.title or first.split("\n")[0] or _("New Conversation")
         self.window_title.set_title(title)
-        self.window_title.set_subtitle(conversation.model)
+        self.window_title.set_subtitle("")
         self.content_page.set_title(title)
 
     def _answer_approval(self, approval, choice) -> None:

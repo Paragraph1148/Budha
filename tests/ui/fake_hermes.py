@@ -79,6 +79,7 @@ class FakeHermes:
             "Tidy the Budha repo",
             "claude-opus-5-5",
             [ev.TurnRecord(**vars(t)) for t in TURNS],
+            provider="anthropic",
         )
         GLib.idle_add(lambda: done(opened) and False)
 
@@ -164,3 +165,32 @@ CLARIFICATION = ev.Clarification(
         ev.Question("q2", "Anything to skip?"),
     ),
 )
+
+
+MODELS = ev.ModelChoices(
+    current=ev.ModelChoice("anthropic", "claude-opus-5-5"),
+    providers=(
+        ev.ProviderModels(
+            "Anthropic",
+            (
+                ev.ModelChoice("anthropic", "claude-opus-5-5"),
+                ev.ModelChoice("anthropic", "claude-sonnet-5-5"),
+            ),
+        ),
+        ev.ProviderModels("Nous Portal", (ev.ModelChoice("nous", "hermes-4-405b"),)),
+    ),
+)
+
+
+def _list_models(self, done):
+    self.calls.append(("list_models",))
+    _later(10, done, MODELS)
+
+
+def _choose_model(self, conversation_id, model, done):
+    self.calls.append(("choose_model", conversation_id, model))
+    _later(10, done, None)
+
+
+FakeHermes.list_models = _list_models
+FakeHermes.choose_model = _choose_model
