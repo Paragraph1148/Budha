@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@APP_ID@</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Budha</name>
+  <summary>Work with Hermes Agent</summary>
+  <description>
+    <p>
+      Budha is a window onto Hermes Agent running on your computer. Talk to your agent,
+      watch what it does as it works, and decide which of its actions may run.
+    </p>
+    <ul>
+      <li>Pick up any earlier conversation where you left off</li>
+      <li>See the agent’s reasoning and every tool call as it happens</li>
+      <li>Allow or deny commands, folder access and network access</li>
+      <li>Answer the agent’s questions without leaving the conversation</li>
+      <li>Choose the model for each conversation</li>
+    </ul>
+    <p>Budha needs Hermes Agent 1.0 or newer, installed and running.</p>
+  </description>
+
+  <launchable type="desktop-id">@APP_ID@.desktop</launchable>
+  <developer id="io.github.paragraph1148">
+    <name>Paragraph1148</name>
+  </developer>
+
+  <url type="homepage">https://github.com/Paragraph1148/Budha</url>
+  <url type="bugtracker">https://github.com/Paragraph1148/Budha/issues</url>
+  <url type="vcs-browser">https://github.com/Paragraph1148/Budha</url>
+
+  <content_rating type="oars-1.1"/>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#e0d4f5</color>
+    <color type="primary" scheme_preference="dark">#3d2a66</color>
+  </branding>
+
+  <releases>
+    <release version="0.0.0" date="2026-12-12">
+      <description>
+        <p>Development snapshot.</p>
+      </description>
+    </release>
+  </releases>
+</component>

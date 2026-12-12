@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds Budha into _install and runs the development build inside the
+# GNOME 51 SDK. Extra arguments go to Budha.
+set -eu
+cd "$(dirname "$0")/.."
+tools/sdk meson install --quiet -C _build
+exec tools/sdk env \
+	XDG_DATA_DIRS="$PWD/_install/share:/app/share:/usr/share" \
+	GSETTINGS_SCHEMA_DIR="$PWD/_install/share/glib-2.0/schemas" \
+	"$PWD/_install/bin/budha" "$@"

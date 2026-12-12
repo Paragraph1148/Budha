@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs a command inside the GNOME 51 SDK, the environment the Flatpak build
+# will use, with this checkout mounted at its usual path.
+#
+#   tools/sdk meson test -C _build
+#
+# The grants match what Budha needs at run time (network and read-only access
+# to Hermes' control socket, ADR 0002) plus a display, so tools/run works too.
+# --own-name: the sandbox runs as org.gnome.Sdk, so Budha's own app IDs have
+# to be allowed on the session bus explicitly.
+# --no-documents-portal: Budha does not use the portal, and skipping it avoids
+# failing on machines where its FUSE mount is missing.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+hermes_home=${HERMES_HOME:-$HOME/.hermes}
+command=$1
+shift
+exec flatpak run --no-documents-portal \
+	--filesystem="$root" \
+	--filesystem="$hermes_home/gateway.sock:ro" \
+	--own-name=io.github.Paragraph1148.Budha \
+	--own-name=io.github.Paragraph1148.Budha.Devel \
+	--share=network --share=ipc \
+	--socket=wayland --socket=fallback-x11 --device=dri \
+	--env=PATH="$root/.venv/bin:/app/bin:/usr/bin" \
+	--cwd="$root" \
+	--command="$command" org.gnome.Sdk//51 "$@"

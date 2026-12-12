@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Budha
+Comment=Work with Hermes Agent
+Exec=budha
+Icon=@APP_ID@
+Terminal=false
+Type=Application
+Categories=Utility;GTK;
+# Translators: search terms to find this application. Do NOT translate or localize the semicolons. The list MUST also end with a semicolon.
+Keywords=Hermes;agent;AI;chat;assistant;
+StartupNotify=true
+DBusActivatable=false

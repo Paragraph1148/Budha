@@ -1,0 +1,15 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $BudhaWindow: Adw.ApplicationWindow {
+  title: _("Budha");
+  default-width: 1000;
+  default-height: 700;
+  width-request: 360;
+  height-request: 294;
+
+  content: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+  };
+}

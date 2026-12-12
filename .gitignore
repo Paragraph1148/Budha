@@ -16,6 +16,7 @@ htmlcov/
 
 # Meson builds
 _build/
+_install/
 build/
 builddir/
 
