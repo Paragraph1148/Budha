@@ -2,6 +2,7 @@ data/io.github.Paragraph1148.Budha.desktop.in.in
 data/io.github.Paragraph1148.Budha.metainfo.xml.in.in
 budha/conversation/model.py
 budha/hermes/client.py
+budha/ui/composer.blp
 budha/ui/conversation-list.blp
 budha/ui/conversation_list.py
 budha/ui/transcript.blp

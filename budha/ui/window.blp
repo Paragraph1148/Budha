@@ -134,6 +134,12 @@ template $BudhaWindow: Adw.ApplicationWindow {
               title: _("Reconnecting to Hermes…");
             }
 
+            [bottom]
+            $BudhaComposer composer {
+              send => $on_send();
+              stop => $on_stop();
+            }
+
             content: Gtk.Stack content_stack {
               transition-type: crossfade;
 

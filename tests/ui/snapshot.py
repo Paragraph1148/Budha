@@ -56,9 +56,19 @@ def run_scene(scene):
         if scene == "narrow":
             window.set_default_size(400, 700)
         yield 600
-        if scene in ("conversation", "narrow"):
+        if scene in ("conversation", "narrow", "streaming"):
             window.on_conversation_activated(None, "c1")
             yield 600
+        if scene == "streaming":
+            window.hermes.hold_turn = True
+            window.on_send(None, "Run the tests again")
+            yield 500
+        if scene == "new-conversation":
+            window.new_conversation()
+            window.composer.text_view.get_buffer().set_text("Plan a trip to Pune")
+            yield 200
+            window.composer.on_send()
+            yield 800
         snap(window, scene)
         app.quit()
 

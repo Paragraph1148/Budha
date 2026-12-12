@@ -43,16 +43,18 @@ TURNS = [
         "Run the tests",
         tool_calls=[
             ev.ToolCall("t2", "read_file", "README.md", finished=True, result="# Budha"),
-            ev.ToolCall("t3", "terminal", "pytest -q"),
+            ev.ToolCall("t3", "terminal", "pytest -q", finished=True, result="no tests ran"),
         ],
-        reply="",
-        outcome=None,
+        reply="There are no tests yet, which fits a project still in design.",
+        outcome=ev.Outcome.COMPLETE,
     ),
 ]
 
 
 class FakeHermes:
-    def __init__(self, on_status, on_event, status=Status.CONNECTED, detail=None):
+    def __init__(
+        self, on_status, on_event, status=Status.CONNECTED, detail=None, client_version=None
+    ):
         self.on_status, self.on_event = on_status, on_event
         self.status, self.detail = status, detail
         self.calls = []
@@ -79,3 +81,40 @@ class FakeHermes:
             [ev.TurnRecord(**vars(t)) for t in TURNS],
         )
         GLib.idle_add(lambda: done(opened) and False)
+
+
+def _later(ms, callback, *args):
+    GLib.timeout_add(ms, lambda: callback(*args) and False)
+
+
+def _create(self, model, done):
+    self.calls.append(("create_conversation", model))
+    _later(10, done, "new-1")
+
+
+def _send(self, conversation_id, text, done):
+    """Plays a short turn: reasoning, a tool call, then a streamed reply."""
+    self.calls.append(("send_message", conversation_id, text))
+    _later(10, done, None)
+    script = [
+        ev.TurnStarted(message=text),
+        ev.ReasoningChunk("The user wants the tests run. "),
+        ev.ToolCallStarted(ev.ToolCall("t9", "terminal", "pytest -q")),
+        ev.ToolCallFinished("t9", result="98 passed in 0.10s"),
+        ev.ReplyChunk("All 98 tests pass. "),
+        ev.ReplyChunk("Nothing to fix."),
+    ]
+    if not getattr(self, "hold_turn", False):
+        script.append(ev.TurnFinished(ev.Outcome.COMPLETE))
+    for i, event in enumerate(script):
+        _later(40 * (i + 1), self.on_event, conversation_id, event)
+
+
+def _stop(self, conversation_id):
+    self.calls.append(("stop_turn", conversation_id))
+    _later(10, self.on_event, conversation_id, ev.TurnFinished(ev.Outcome.STOPPED))
+
+
+FakeHermes.create_conversation = _create
+FakeHermes.send_message = _send
+FakeHermes.stop_turn = _stop

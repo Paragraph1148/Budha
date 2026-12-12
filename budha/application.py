@@ -19,7 +19,9 @@ class Application(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        self.hermes = self._make_hermes(on_status=self._status_changed, on_event=self._event)
+        self.hermes = self._make_hermes(
+            on_status=self._status_changed, on_event=self._event, client_version=self.version
+        )
         self.hermes.start()
 
     def do_activate(self):

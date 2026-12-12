@@ -1,4 +1,4 @@
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gtk
 
 from budha.ui.turn import TurnWidget
 
@@ -17,6 +17,12 @@ class Transcript(Adw.Bin):
         self.conversation = None
         self._widgets = {}
         self._make_turn = TurnWidget
+        # Follow new content while the view is at the bottom; stop following
+        # once the user scrolls up to read.
+        self._following = True
+        adjustment = self.scrolled.get_vadjustment()
+        adjustment.connect("changed", self._size_changed)
+        adjustment.connect("value-changed", self._scrolled)
 
     def set_turn_factory(self, make_turn) -> None:
         """make_turn(turn) builds the widget for a turn (the window passes answer callbacks in)."""
@@ -27,8 +33,8 @@ class Transcript(Adw.Bin):
             self.conversation.disconnect(self._changed)
         self.conversation = conversation
         conversation.connect(self._changed)
+        self._following = True
         self._rebuild()
-        self._scroll_to_end()
 
     def _rebuild(self) -> None:
         while child := self.turns.get_first_child():
@@ -43,8 +49,8 @@ class Transcript(Adw.Bin):
         self.turns.append(widget)
 
     def _changed(self, change, turn=None) -> None:
-        following = self._at_end()
         if change == "turn-added":
+            self._following = True  # the user's own message, or a new turn: show it
             self._add(turn)
         elif change == "turn-changed":
             widget = self._widgets.get(id(turn))
@@ -52,18 +58,11 @@ class Transcript(Adw.Bin):
                 widget.update()
         elif change == "reset":
             self._rebuild()
-        if following or change == "turn-added":
-            self._scroll_to_end()
 
-    def _at_end(self) -> bool:
-        adjustment = self.scrolled.get_vadjustment()
-        return adjustment.get_value() + adjustment.get_page_size() >= adjustment.get_upper() - 48
+    def _size_changed(self, adjustment) -> None:
+        if self._following:
+            adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
 
-    def _scroll_to_end(self) -> None:
-        # After layout, so the new height is known.
-        def scroll():
-            adjustment = self.scrolled.get_vadjustment()
-            adjustment.set_value(adjustment.get_upper())
-            return GLib.SOURCE_REMOVE
-
-        GLib.idle_add(scroll)
+    def _scrolled(self, adjustment) -> None:
+        bottom = adjustment.get_upper() - adjustment.get_page_size()
+        self._following = adjustment.get_value() >= bottom - 48

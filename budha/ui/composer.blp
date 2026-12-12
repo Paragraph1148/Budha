@@ -1,0 +1,80 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $BudhaComposer: Adw.Bin {
+  child: Adw.Clamp {
+    maximum-size: 760;
+    tightening-threshold: 560;
+
+    child: Gtk.Box {
+      spacing: 6;
+      margin-top: 6;
+      margin-bottom: 12;
+      margin-start: 12;
+      margin-end: 12;
+
+      Gtk.ScrolledWindow {
+        hexpand: true;
+        hscrollbar-policy: never;
+        propagate-natural-height: true;
+        max-content-height: 200;
+
+        styles [
+          "card",
+        ]
+
+        child: Gtk.TextView text_view {
+          wrap-mode: word_char;
+          top-margin: 10;
+          bottom-margin: 10;
+          left-margin: 12;
+          right-margin: 12;
+          accepts-tab: false;
+
+          accessibility {
+            label: _("Message");
+          }
+
+          styles [
+            "inline",
+          ]
+        };
+      }
+
+      Gtk.Stack button_stack {
+        valign: end;
+
+        Gtk.StackPage {
+          name: "send";
+
+          child: Gtk.Button send_button {
+            icon-name: "go-up-symbolic";
+            tooltip-text: _("Send");
+            sensitive: false;
+            clicked => $on_send();
+
+            styles [
+              "circular",
+              "suggested-action",
+            ]
+          };
+        }
+
+        Gtk.StackPage {
+          name: "stop";
+
+          child: Gtk.Button {
+            icon-name: "media-playback-stop-symbolic";
+            tooltip-text: _("Stop");
+            clicked => $on_stop();
+
+            styles [
+              "circular",
+              "destructive-action",
+            ]
+          };
+        }
+      }
+    };
+  };
+}

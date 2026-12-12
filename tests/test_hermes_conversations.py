@@ -407,3 +407,80 @@ def test_the_next_page_passes_the_cursor_back(harness):
     harness.hermes.list_conversations("c2", lambda page: None)
 
     assert harness.transport.last_request("session.list")["params"]["cursor"] == "c2"
+
+
+def test_a_new_conversation_is_created_as_budha(harness):
+    created = []
+
+    harness.hermes.create_conversation(None, created.append)
+    request = harness.transport.last_request("session.create")
+    harness.transport.reply(
+        "session.create",
+        {
+            "session_id": "live-9",
+            "stored_session_id": "stored-9",
+            "message_count": 0,
+            "messages": [],
+            "info": {},
+        },
+    )
+    harness.scheduler.run()
+
+    assert request["params"]["source"] == "gui"
+    assert request["params"]["client"]["name"] == "budha"
+    assert created == ["stored-9"]
+
+
+def test_messages_and_stops_go_to_the_live_session(harness):
+    harness.hermes.create_conversation(None, lambda result: None)
+    harness.transport.reply(
+        "session.create",
+        {
+            "session_id": "live-9",
+            "stored_session_id": "stored-9",
+            "message_count": 0,
+            "messages": [],
+            "info": {},
+        },
+    )
+    harness.scheduler.run()
+    sent = []
+
+    harness.hermes.send_message("stored-9", "Run the tests", sent.append)
+    submit = harness.transport.last_request("prompt.submit")
+    harness.transport.reply("prompt.submit", {"status": "streaming"})
+    harness.hermes.stop_turn("stored-9")
+    harness.scheduler.run()
+
+    assert submit["params"] == {"session_id": "live-9", "text": "Run the tests"}
+    assert sent == [None]
+    assert harness.transport.last_request("session.interrupt")["params"] == {"session_id": "live-9"}
+
+
+def test_events_of_a_created_conversation_are_reported(harness):
+    harness.hermes.create_conversation(None, lambda result: None)
+    harness.transport.reply(
+        "session.create",
+        {
+            "session_id": "live-9",
+            "stored_session_id": "stored-9",
+            "message_count": 0,
+            "messages": [],
+            "info": {},
+        },
+    )
+    harness.transport.event("message.delta", {"text": "Hi"}, session_id="live-9")
+    harness.scheduler.run()
+
+    assert harness.events == [("stored-9", ev.ReplyChunk("Hi"))]
+
+
+def test_a_refused_message_reports_the_failure(harness):
+    open_conversation(harness)
+    sent = []
+
+    harness.hermes.send_message(STORED, "Again", sent.append)
+    harness.transport.reply_error("prompt.submit", 4009, "session busy")
+    harness.scheduler.run()
+
+    assert sent == [Failure("session busy", 4009)]

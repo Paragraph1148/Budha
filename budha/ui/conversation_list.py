@@ -20,12 +20,20 @@ class ConversationList(Adw.Bin):
         self._load_page = None
         self._next_cursor = None
         self._loading = False
+        self._select_when_listed = None
+        self._generation = 0  # pages from an earlier load() are dropped
         self._rows: dict[str, _Row] = {}
         self.list.set_header_func(self._header)
 
-    def load(self, load_page) -> None:
-        """Start over: `load_page(cursor, done)` fetches one ConversationPage."""
+    def load(self, load_page, select: str | None = None) -> None:
+        """Start over: `load_page(cursor, done)` fetches one ConversationPage.
+
+        `select` marks that conversation once it is listed.
+        """
         self._load_page = load_page
+        self._select_when_listed = select
+        self._generation += 1
+        self._loading = False
         self._next_cursor = None
         self._rows.clear()
         self.list.remove_all()
@@ -47,9 +55,12 @@ class ConversationList(Adw.Bin):
         if self._loading or self._load_page is None:
             return
         self._loading = True
-        self._load_page(cursor, self._loaded)
+        generation = self._generation
+        self._load_page(cursor, lambda page: self._loaded(generation, page))
 
-    def _loaded(self, page) -> None:
+    def _loaded(self, generation, page) -> None:
+        if generation != self._generation:
+            return
         self._loading = False
         if not hasattr(page, "conversations"):
             return  # a Failure: the window shows connection problems
@@ -61,6 +72,9 @@ class ConversationList(Adw.Bin):
             self.list.append(row)
         self._next_cursor = page.next_cursor
         self.stack.set_visible_child_name("list" if self._rows else "empty")
+        if self._select_when_listed in self._rows:
+            self.select(self._select_when_listed)
+            self._select_when_listed = None
 
     @Gtk.Template.Callback()
     def on_edge_reached(self, _scrolled, position) -> None:
