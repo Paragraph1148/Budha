@@ -8,8 +8,180 @@ template $BudhaWindow: Adw.ApplicationWindow {
   width-request: 360;
   height-request: 294;
 
-  content: Adw.ToolbarView {
-    [top]
-    Adw.HeaderBar {}
+  Adw.Breakpoint {
+    condition ("max-width: 600sp")
+
+    setters {
+      split_view.collapsed: true;
+    }
+  }
+
+  content: Adw.ToastOverlay toasts {
+    child: Gtk.Stack stack {
+    transition-type: crossfade;
+
+    Gtk.StackPage {
+      name: "connecting";
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {}
+
+        content: Adw.StatusPage {
+          title: _("Connecting to Hermes");
+
+          child: Adw.Spinner {
+            width-request: 32;
+            height-request: 32;
+          };
+        };
+      };
+    }
+
+    Gtk.StackPage {
+      name: "status";
+
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {}
+
+        content: Adw.StatusPage status_page {
+          icon-name: "io.github.Paragraph1148.Budha-symbolic";
+
+          child: Gtk.Box {
+            orientation: vertical;
+            spacing: 12;
+            halign: center;
+
+            Gtk.Label status_detail {
+              wrap: true;
+              justify: center;
+              visible: false;
+
+              styles [
+                "dim-label",
+              ]
+            }
+
+            Gtk.Button retry_button {
+              label: _("_Try Again");
+              use-underline: true;
+              halign: center;
+              action-name: "win.retry";
+
+              styles [
+                "pill",
+                "suggested-action",
+              ]
+            }
+
+            Gtk.LinkButton install_link {
+              label: _("How to Install Hermes");
+              uri: "https://hermes-agent.nousresearch.com/docs/getting-started/installation";
+            }
+          };
+        };
+      };
+    }
+
+    Gtk.StackPage {
+      name: "main";
+
+      child: Adw.NavigationSplitView split_view {
+        min-sidebar-width: 240;
+
+        sidebar: Adw.NavigationPage {
+          title: _("Conversations");
+
+          child: Adw.ToolbarView {
+            [top]
+            Adw.HeaderBar {
+              [start]
+              Gtk.Button {
+                icon-name: "list-add-symbolic";
+                tooltip-text: _("New Conversation");
+                action-name: "win.new-conversation";
+              }
+
+              [end]
+              Gtk.MenuButton {
+                icon-name: "open-menu-symbolic";
+                menu-model: primary_menu;
+                primary: true;
+                tooltip-text: _("Main Menu");
+              }
+            }
+
+            content: $BudhaConversationList conversation_list {
+              conversation-activated => $on_conversation_activated();
+            };
+          };
+        };
+
+        content: Adw.NavigationPage content_page {
+          title: _("Budha");
+
+          child: Adw.ToolbarView {
+            [top]
+            Adw.HeaderBar {
+              title-widget: Adw.WindowTitle window_title {
+                title: _("Budha");
+              };
+            }
+
+            [top]
+            Adw.Banner reconnecting_banner {
+              title: _("Reconnecting to Hermes…");
+            }
+
+            content: Gtk.Stack content_stack {
+              transition-type: crossfade;
+
+              Gtk.StackPage {
+                name: "start";
+
+                child: Adw.StatusPage start_page {
+                  icon-name: "io.github.Paragraph1148.Budha-symbolic";
+                  title: _("What Should Hermes Do?");
+                  description: _("Pick a conversation, or start a new one");
+                };
+              }
+
+              Gtk.StackPage {
+                name: "loading";
+
+                child: Adw.Spinner {
+                  width-request: 32;
+                  height-request: 32;
+                  halign: center;
+                  valign: center;
+                };
+              }
+
+              Gtk.StackPage {
+                name: "conversation";
+
+                child: $BudhaTranscript transcript {};
+              }
+            };
+          };
+        };
+      };
+    }
   };
+  };
+}
+
+menu primary_menu {
+  section {
+    item {
+      label: _("_Keyboard Shortcuts");
+      action: "app.shortcuts";
+    }
+
+    item {
+      label: _("_About Budha");
+      action: "app.about";
+    }
+  }
 }

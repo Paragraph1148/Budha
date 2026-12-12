@@ -1,6 +1,20 @@
+py.install_sources(
+  files(
+    '__init__.py',
+    'conversation_list.py',
+    'transcript.py',
+    'turn.py',
+    'window.py',
+  ),
+  subdir: 'budha/ui',
+)
+
 blueprints = custom_target(
   'blueprints',
   input: files(
+    'conversation-list.blp',
+    'transcript.blp',
+    'turn.blp',
     'window.blp',
   ),
   output: '.',

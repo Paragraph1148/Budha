@@ -78,6 +78,12 @@ class Hermes:
         self._running = True
         self._connect()
 
+    def retry(self) -> None:
+        """Try to connect now rather than at the next scheduled attempt."""
+        if self._running and not self._connected and self._transport is None:
+            self._cancel_retry()
+            self._connect()
+
     def stop(self) -> None:
         self._running = False
         self._attempt += 1
@@ -85,6 +91,20 @@ class Hermes:
         self._close_transport("stopped")
 
     # Conversations
+
+    PAGE_SIZE = 50
+
+    def list_conversations(self, cursor: str | None, done) -> None:
+        """One page of stored conversations, newest first: done(ConversationPage | Failure).
+
+        Pass the page's next_cursor to get the following page.
+        """
+        params = {"scope": "stored", "picker": True, "limit": self.PAGE_SIZE}
+        if cursor is not None:
+            params["cursor"] = cursor
+        self._call(
+            "session.list", params, lambda result: done(_map(result, translate.page_from_list))
+        )
 
     def open_conversation(self, conversation_id: str, done) -> None:
         """Resume a stored conversation: done(OpenedConversation | Failure).
@@ -320,3 +340,7 @@ class Hermes:
         # Budha answers only what 0.1 supports (ADR 0005); anything else is
         # refused at once so the agent fails fast instead of waiting.
         respond(error=Failure(f"Budha does not support {method}", METHOD_NOT_FOUND))
+
+
+def _map(result, convert):
+    return result if isinstance(result, Failure) else convert(result)

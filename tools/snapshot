@@ -1,0 +1,16 @@
+#!/bin/sh
+# Renders the UI with fake data into PNG files, in a headless compositor.
+#   tools/snapshot OUT_DIR [scene,scene,...]
+set -eu
+cd "$(dirname "$0")/.."
+out=$(realpath -m "${1:?usage: tools/snapshot OUT_DIR [scenes]}")
+scenes=${2:-}
+tools/sdk meson compile -C _build >/dev/null
+display=budha-snapshot-$$
+dbus-run-session -- sh -c "
+	mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 --wayland-display $display >/dev/null 2>&1 &
+	compositor=\$!
+	sleep 2
+	WAYLAND_DISPLAY=$display GTK_A11Y=none timeout -k 5 60 tools/sdk python3 tests/ui/snapshot.py '$out' $scenes
+	kill \$compositor
+"

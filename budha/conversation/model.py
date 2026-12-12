@@ -65,6 +65,9 @@ class Conversation:
         "retitled" or "reset"."""
         self._observers.append(observer)
 
+    def disconnect(self, observer) -> None:
+        self._observers.remove(observer)
+
     def add_message(self, text: str) -> Turn:
         """Show a message the user just sent, before Hermes starts its turn."""
         turn = Turn(message=text, started=False)

@@ -354,3 +354,56 @@ def test_calls_fail_at_once_when_not_connected():
     harness.scheduler.run()
 
     assert results == [Failure("not connected")]
+
+
+def test_conversations_are_listed_newest_first_a_page_at_a_time(harness):
+    pages = []
+
+    harness.hermes.list_conversations(None, pages.append)
+    request = harness.transport.last_request("session.list")
+    harness.transport.reply(
+        "session.list",
+        {
+            "scope": "stored",
+            "next_cursor": "c2",
+            "sessions": [
+                {
+                    "id": "root-1",
+                    "session_id": "tip-1",
+                    "title": "Fix tests",
+                    "preview": "My tests fail",
+                    "last_active_at": 1765530000.0,
+                    "running": False,
+                },
+                {
+                    "id": "root-2",
+                    "session_id": "tip-2",
+                    "title": "",
+                    "preview": None,
+                    "last_active_at": 1765520000.0,
+                    "running": True,
+                },
+            ],
+        },
+    )
+    harness.scheduler.run()
+
+    assert request["params"]["scope"] == "stored"
+    assert request["params"]["picker"] is True
+    assert "cursor" not in request["params"]
+    (page,) = pages
+    assert page.next_cursor == "c2"
+    first, second = page.conversations
+    assert (first.conversation_id, first.title, first.preview) == (
+        "tip-1",
+        "Fix tests",
+        "My tests fail",
+    )
+    assert first.last_active == 1765530000.0
+    assert (second.conversation_id, second.title, second.preview) == ("tip-2", "", "")
+
+
+def test_the_next_page_passes_the_cursor_back(harness):
+    harness.hermes.list_conversations("c2", lambda page: None)
+
+    assert harness.transport.last_request("session.list")["params"]["cursor"] == "c2"

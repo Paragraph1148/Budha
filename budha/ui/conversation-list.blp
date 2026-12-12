@@ -1,0 +1,39 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $BudhaConversationList: Adw.Bin {
+  child: Gtk.Stack stack {
+    Gtk.StackPage {
+      name: "list";
+
+      child: Gtk.ScrolledWindow scrolled {
+        hscrollbar-policy: never;
+        vexpand: true;
+        edge-reached => $on_edge_reached();
+
+        child: Gtk.ListBox list {
+          selection-mode: single;
+          row-activated => $on_row_activated();
+
+          styles [
+            "navigation-sidebar",
+          ]
+        };
+      };
+    }
+
+    Gtk.StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage {
+        icon-name: "io.github.Paragraph1148.Budha-symbolic";
+        title: _("No Conversations");
+        description: _("Start one with the New Conversation button");
+
+        styles [
+          "compact",
+        ]
+      };
+    }
+  };
+}

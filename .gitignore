@@ -35,3 +35,6 @@ repo/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Generated translation template
+po/budha.pot

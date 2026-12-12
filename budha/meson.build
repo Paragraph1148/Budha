@@ -6,7 +6,6 @@ py.install_sources(
     '__init__.py',
     'application.py',
     'main.py',
-    'window.py',
   ),
   subdir: 'budha',
 )

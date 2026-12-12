@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/io/github/Paragraph1148/Budha">
+    <file>style.css</file>
+    <file alias="icons/scalable/apps/io.github.Paragraph1148.Budha-symbolic.svg">../../data/icons/hicolor/symbolic/apps/io.github.Paragraph1148.Budha-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">conversation-list.ui</file>
+    <file preprocess="xml-stripblanks">transcript.ui</file>
+    <file preprocess="xml-stripblanks">turn.ui</file>
     <file preprocess="xml-stripblanks">window.ui</file>
   </gresource>
 </gresources>
