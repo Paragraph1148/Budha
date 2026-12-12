@@ -174,7 +174,15 @@ class Window(Adw.ApplicationWindow):
         self._update_title()
 
     def _conversation_changed(self, change, turn=None) -> None:
-        self.composer.set_running(self.conversation.running)
+        conversation = self.conversation
+        self.composer.set_running(conversation.running)
+        # A new conversation is only listed once Hermes has stored it, which
+        # can be after the sidebar reloaded for it; look again when it settles.
+        settled = change == "retitled" or (change == "turn-changed" and not conversation.running)
+        if settled and conversation.conversation_id not in self.conversation_list:
+            self.conversation_list.load(
+                self.hermes.list_conversations, select=conversation.conversation_id
+            )
         if change in ("retitled", "reset", "turn-added"):
             self._update_title()
             self.conversation_list.retitle(

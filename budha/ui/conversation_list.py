@@ -39,6 +39,9 @@ class ConversationList(Adw.Bin):
         self.list.remove_all()
         self._fetch(None)
 
+    def __contains__(self, conversation_id: str) -> bool:
+        return conversation_id in self._rows
+
     def select(self, conversation_id: str | None) -> None:
         row = self._rows.get(conversation_id)
         if row is None:

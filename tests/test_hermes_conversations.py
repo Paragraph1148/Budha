@@ -356,57 +356,91 @@ def test_calls_fail_at_once_when_not_connected():
     assert results == [Failure("not connected")]
 
 
-def test_conversations_are_listed_newest_first_a_page_at_a_time(harness):
+def row(session_id, last_active, title="", preview=None, message_count=4, running=False):
+    return {
+        "id": "root-" + session_id,
+        "session_id": session_id,
+        "title": title,
+        "preview": preview,
+        "last_active_at": last_active,
+        "message_count": message_count,
+        "running": running,
+    }
+
+
+def test_the_first_page_merges_live_and_stored_conversations_newest_first(harness):
     pages = []
 
     harness.hermes.list_conversations(None, pages.append)
-    request = harness.transport.last_request("session.list")
+    live, stored = [f for f in harness.transport.sent if f.get("method") == "session.list"]
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": live["id"],
+            "result": {
+                "scope": "live",
+                "sessions": [
+                    row("new-1", 300.0, title="Made in Budha"),
+                    row("both-1", 200.0, title="Fix tests"),
+                ],
+            },
+        }
+    )
+    harness.transport.push(
+        {
+            "jsonrpc": "2.0",
+            "id": stored["id"],
+            "result": {
+                "scope": "stored",
+                "next_cursor": "c2",
+                "sessions": [
+                    row("both-1", 200.0, title="Fix tests"),
+                    row("old-1", 100.0, preview="My tests fail"),
+                ],
+            },
+        }
+    )
+    harness.scheduler.run()
+
+    # New conversations are in the live scope only; older history in the stored scope.
+    assert "scope" not in live["params"]
+    assert live["params"]["picker"] is True
+    assert stored["params"]["scope"] == "stored"
+    (page,) = pages
+    assert [c.conversation_id for c in page.conversations] == ["new-1", "both-1", "old-1"]
+    assert page.next_cursor == "c2"
+    old = page.conversations[2]
+    assert (old.title, old.preview, old.last_active) == ("", "My tests fail", 100.0)
+
+
+def test_empty_conversations_are_not_listed(harness):
+    pages = []
+
+    harness.hermes.list_conversations("c2", pages.append)
     harness.transport.reply(
         "session.list",
         {
             "scope": "stored",
-            "next_cursor": "c2",
+            "next_cursor": None,
             "sessions": [
-                {
-                    "id": "root-1",
-                    "session_id": "tip-1",
-                    "title": "Fix tests",
-                    "preview": "My tests fail",
-                    "last_active_at": 1765530000.0,
-                    "running": False,
-                },
-                {
-                    "id": "root-2",
-                    "session_id": "tip-2",
-                    "title": "",
-                    "preview": None,
-                    "last_active_at": 1765520000.0,
-                    "running": True,
-                },
+                row("empty", 50.0, message_count=0),
+                row("starting", 40.0, message_count=0, running=True),
+                row("used", 30.0),
             ],
         },
     )
     harness.scheduler.run()
 
-    assert request["params"]["scope"] == "stored"
-    assert request["params"]["picker"] is True
-    assert "cursor" not in request["params"]
-    (page,) = pages
-    assert page.next_cursor == "c2"
-    first, second = page.conversations
-    assert (first.conversation_id, first.title, first.preview) == (
-        "tip-1",
-        "Fix tests",
-        "My tests fail",
-    )
-    assert first.last_active == 1765530000.0
-    assert (second.conversation_id, second.title, second.preview) == ("tip-2", "", "")
+    assert [c.conversation_id for c in pages[0].conversations] == ["starting", "used"]
 
 
-def test_the_next_page_passes_the_cursor_back(harness):
+def test_later_pages_come_from_the_stored_scope_by_cursor(harness):
     harness.hermes.list_conversations("c2", lambda page: None)
 
-    assert harness.transport.last_request("session.list")["params"]["cursor"] == "c2"
+    request = harness.transport.last_request("session.list")
+    assert request["params"]["cursor"] == "c2"
+    assert request["params"]["scope"] == "stored"
+    assert len([f for f in harness.transport.sent if f.get("method") == "session.list"]) == 1
 
 
 def test_a_new_conversation_is_created_as_budha(harness):
@@ -452,7 +486,10 @@ def test_messages_and_stops_go_to_the_live_session(harness):
     harness.hermes.stop_turn("stored-9")
     harness.scheduler.run()
 
-    assert submit["params"] == {"session_id": "live-9", "text": "Run the tests"}
+    # The gateway refuses a submit without a submission_id (its idempotency key).
+    assert submit["params"]["session_id"] == "live-9"
+    assert submit["params"]["text"] == "Run the tests"
+    assert submit["params"]["submission_id"]
     assert sent == [None]
     assert harness.transport.last_request("session.interrupt")["params"] == {"session_id": "live-9"}
 
@@ -484,3 +521,14 @@ def test_a_refused_message_reports_the_failure(harness):
     harness.scheduler.run()
 
     assert sent == [Failure("session busy", 4009)]
+
+
+def test_each_message_gets_its_own_submission_id(harness):
+    open_conversation(harness)
+
+    harness.hermes.send_message(STORED, "One", lambda result: None)
+    first = harness.transport.last_request("prompt.submit")["params"]["submission_id"]
+    harness.hermes.send_message(STORED, "Two", lambda result: None)
+    second = harness.transport.last_request("prompt.submit")["params"]["submission_id"]
+
+    assert first != second

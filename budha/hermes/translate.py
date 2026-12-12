@@ -56,21 +56,30 @@ def turns_from_messages(messages: list[dict], running: bool = False) -> list[ev.
     return turns
 
 
-def page_from_list(result: dict) -> ev.ConversationPage:
-    return ev.ConversationPage(
-        conversations=tuple(
-            ev.ConversationSummary(
-                # The list keys rows by session_id, the tip of the
-                # conversation's compression lineage; resume takes it too.
-                conversation_id=row["session_id"],
-                title=row.get("title") or "",
-                preview=row.get("preview") or "",
-                last_active=row.get("last_active_at") or row.get("started_at") or 0.0,
-            )
-            for row in result.get("sessions") or []
-        ),
-        next_cursor=result.get("next_cursor"),
-    )
+def summaries_from_list(result: dict) -> list[ev.ConversationSummary]:
+    return [
+        ev.ConversationSummary(
+            # Rows are keyed by session_id, the tip of the conversation's
+            # compression lineage; resume takes it too.
+            conversation_id=row["session_id"],
+            title=row.get("title") or "",
+            preview=row.get("preview") or "",
+            last_active=row.get("last_active_at") or row.get("started_at") or 0.0,
+        )
+        for row in result.get("sessions") or []
+        # A conversation nobody wrote in yet is clutter, unless it is starting.
+        if row.get("message_count") or row.get("running")
+    ]
+
+
+def merge_pages(*summary_lists, next_cursor: str | None) -> ev.ConversationPage:
+    """One page from several listings: each conversation once, newest first."""
+    seen = {}
+    for summaries in summary_lists:
+        for summary in summaries:
+            seen.setdefault(summary.conversation_id, summary)
+    ordered = sorted(seen.values(), key=lambda s: s.last_active, reverse=True)
+    return ev.ConversationPage(tuple(ordered), next_cursor)
 
 
 def opened_from_resume(conversation_id: str, result: dict) -> ev.OpenedConversation:
