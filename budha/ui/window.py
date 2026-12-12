@@ -4,8 +4,10 @@ from gi.repository import Adw, Gio, Gtk
 
 from budha.conversation import Conversation
 from budha.hermes.client import Status
+from budha.hermes.events import Outcome, TurnFinished
 
 # Imported for their side effect: registering the template types window.ui uses.
+from budha.ui.composer import Composer  # noqa: F401
 from budha.ui.conversation_list import ConversationList  # noqa: F401
 from budha.ui.transcript import Transcript  # noqa: F401
 from budha.ui.turn import TurnWidget
@@ -26,6 +28,7 @@ class Window(Adw.ApplicationWindow):
     window_title = Gtk.Template.Child()
     reconnecting_banner = Gtk.Template.Child()
     content_stack = Gtk.Template.Child()
+    composer = Gtk.Template.Child()
     transcript = Gtk.Template.Child()
 
     def __init__(self, hermes, **kwargs):
@@ -95,6 +98,46 @@ class Window(Adw.ApplicationWindow):
         self.conversation_list.select(None)
         self.content_stack.set_visible_child_name("start")
         self.split_view.set_show_content(True)
+        self.composer.focus()
+
+    @Gtk.Template.Callback()
+    def on_send(self, _composer, text: str) -> None:
+        if self.conversation is None:
+            self._start_conversation(text)
+        else:
+            self._send(self.conversation, text)
+
+    @Gtk.Template.Callback()
+    def on_stop(self, _composer) -> None:
+        if self.conversation is not None:
+            self.hermes.stop_turn(self.conversation.conversation_id)
+
+    def _start_conversation(self, text: str) -> None:
+        self.composer.set_running(True)
+
+        def created(result):
+            if isinstance(result, str):
+                conversation = Conversation(conversation_id=result)
+                self._opening = result
+                self._show_conversation(conversation)
+                self.content_stack.set_visible_child_name("conversation")
+                self._send(conversation, text)
+                # The new conversation goes to the top of the sidebar.
+                self.conversation_list.load(self.hermes.list_conversations, select=result)
+            else:
+                self.composer.set_running(False)
+                self._toast(_("Could not start a conversation: {}").format(result.message))
+
+        self.hermes.create_conversation(None, created)
+
+    def _send(self, conversation: Conversation, text: str) -> None:
+        conversation.add_message(text)
+
+        def sent(failure):
+            if failure is not None and conversation.running:
+                conversation.apply(TurnFinished(Outcome.FAILED, error=failure.message))
+
+        self.hermes.send_message(conversation.conversation_id, text, sent)
 
     @Gtk.Template.Callback()
     def on_conversation_activated(self, _list, conversation_id: str) -> None:
@@ -121,10 +164,12 @@ class Window(Adw.ApplicationWindow):
         if conversation is not None:
             conversation.connect(self._conversation_changed)
             self.transcript.show(conversation)
+        self.composer.set_running(conversation is not None and conversation.running)
         self._update_title()
 
     def _conversation_changed(self, change, turn=None) -> None:
-        if change in ("retitled", "reset"):
+        self.composer.set_running(self.conversation.running)
+        if change in ("retitled", "reset", "turn-added"):
             self._update_title()
             self.conversation_list.retitle(
                 self.conversation.conversation_id, self.conversation.title
@@ -136,7 +181,9 @@ class Window(Adw.ApplicationWindow):
             self.window_title.set_title(_("New Conversation") if self._opening is None else "Budha")
             self.window_title.set_subtitle("")
             return
-        title = conversation.title or _("Untitled Conversation")
+        # Until Hermes titles it, a conversation goes by its first message.
+        first = next((t.message for t in conversation.turns if t.message and not t.automatic), "")
+        title = conversation.title or first.split("\n")[0] or _("New Conversation")
         self.window_title.set_title(title)
         self.window_title.set_subtitle(conversation.model)
         self.content_page.set_title(title)

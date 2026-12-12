@@ -98,7 +98,10 @@ class _ToolCallRow(Adw.ExpanderRow):
             self._status.set_visible_child_name("running")
         self._result.set_label(call.result or "")
         # Calls from history carry no result, so there is nothing to expand.
+        # Enabling expansion also expands the row; keep it as the user left it.
+        expanded = self.get_expanded()
         self.set_enable_expansion(bool(call.result))
+        self.set_expanded(expanded)
 
 
 def _show(label: Gtk.Label, text: str) -> None:

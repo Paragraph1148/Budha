@@ -38,6 +38,7 @@ class Hermes:
         find_gateway=rendezvous.find_gateway,
         transport_factory=None,
         scheduler=None,
+        client_version="0.0.0",
     ):
         if transport_factory is None:
             from budha.hermes.transport import SoupTransport as transport_factory
@@ -51,6 +52,8 @@ class Hermes:
         self._find_gateway = find_gateway
         self._transport_factory = transport_factory
         self._scheduler = scheduler
+        self._client_version = client_version
+        self._session_create = {}  # what runtime.describe says session.create accepts
 
         self._running = False
         self._attempt = 0  # bumps on every connection attempt; stale callbacks check it
@@ -67,6 +70,7 @@ class Hermes:
         # callers use; the gateway's events name the live session id.
         self._opened: set[str] = set()
         self._live_to_stored: dict[str, str] = {}
+        self._stored_to_live: dict[str, str] = {}
         # Open gateway requests: frame id -> (conversation id, respond).
         self._requests: dict[str, tuple[str, object]] = {}
         # Approvals also have their own id, which approval.cancelled uses.
@@ -125,6 +129,48 @@ class Hermes:
 
         self._call("session.resume", {"session_id": conversation_id}, resumed)
 
+    def create_conversation(self, model, done) -> None:
+        """Start a new conversation: done(conversation id | Failure). `model` may be None
+        for the agent's default model."""
+        params = {}
+        # Labels and options only an owner that lists them accepts
+        # (Hermes' integration guide, "session.create").
+        if "gui" in self._session_create.get("sources", ["gui"]):
+            params["source"] = "gui"
+        if "client" in self._session_create.get("parameters", ["client"]):
+            params["client"] = {"name": "budha", "version": self._client_version}
+        if model is not None:
+            params["model"], params["provider"] = model.model, model.provider
+
+        def created(result):
+            if isinstance(result, Failure):
+                return done(result)
+            conversation_id = result.get("stored_session_id") or result["session_id"]
+            self._track(conversation_id, result)
+            done(conversation_id)
+
+        self._call("session.create", params, created)
+
+    def send_message(self, conversation_id: str, text: str, done) -> None:
+        """Send a message to an open conversation: done(None | Failure).
+
+        The turn itself is reported through on_event.
+        """
+        session_id = self._stored_to_live.get(conversation_id)
+        if session_id is None:
+            self._scheduler.call_soon(done, Failure(_("the conversation is not open")))
+            return
+        self._call(
+            "prompt.submit",
+            {"session_id": session_id, "text": text},
+            lambda result: done(result if isinstance(result, Failure) else None),
+        )
+
+    def stop_turn(self, conversation_id: str) -> None:
+        session_id = self._stored_to_live.get(conversation_id)
+        if session_id is not None:
+            self._call("session.interrupt", {"session_id": session_id}, lambda result: None)
+
     def answer_approval(self, approval: ev.Approval, choice: ev.ApprovalChoice) -> None:
         self._answer(approval.request_id, {"choice": choice.value})
 
@@ -148,6 +194,8 @@ class Hermes:
         for key in ("session_id", "stored_session_id"):
             if result.get(key):
                 self._live_to_stored[result[key]] = conversation_id
+        if result.get("session_id"):
+            self._stored_to_live[conversation_id] = result["session_id"]
 
     def _conversation_for(self, session_id) -> str | None:
         if session_id in self._opened:
@@ -223,6 +271,7 @@ class Hermes:
             if missing:
                 self._needs_update(_("Hermes lacks: {}").format(", ".join(missing)))
                 return
+            self._session_create = result.get("session_create") or {}
             self._connected = True
             self._ever_connected = True
             self._lost_at = None
